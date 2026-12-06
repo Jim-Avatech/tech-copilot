@@ -202,7 +202,7 @@ export function ChatScreen({ job, contextLabel, contextHref }: { job: Job | null
 
       {job ? (
       <form
-        className="space-y-2 border-t p-3"
+        className="space-y-2 border-t p-3 pb-[max(0.75rem,min(var(--safe-bottom),2.125rem))]"
         onSubmit={(event) => {
           event.preventDefault();
           const text = draft.trim();

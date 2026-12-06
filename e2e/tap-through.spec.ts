@@ -7,6 +7,13 @@ async function noContrastIssues(page: Page, label: string) {
   expect(contrast, `${label}\n${JSON.stringify(contrast, null, 2)}`).toEqual([]);
 }
 
+async function browse(page: Page, name: string) {
+  const link = page.getByTestId("browse-menu").getByRole("link", { name, exact: true });
+  if (!(await link.isVisible())) await page.getByTestId("menu").click();
+  await link.click();
+  await expect(page.getByTestId("browse-menu")).toHaveCount(0);
+}
+
 function watchErrors(page: Page) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -28,6 +35,8 @@ test.describe("tap through", () => {
       }, theme);
       await page.goto("/?fast=1");
       await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /light/);
+      await expect(page.getByTestId("agent-home")).toBeVisible();
+      await browse(page, "Today");
       await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
       await noContrastIssues(page, `today ${theme}`);
 
@@ -41,19 +50,19 @@ test.describe("tap through", () => {
       await page.getByPlaceholder("Search customers, jobs, addresses").fill("Hale");
       await page.getByRole("option", { name: "Marcus Hale" }).click();
       await expect(page.getByRole("heading", { name: "Marcus Hale" })).toBeVisible();
-      await page.getByRole("link", { name: "Today" }).first().click();
+      await browse(page, "Today");
 
       await page.getByRole("button", { name: "Search" }).click();
       await page.getByPlaceholder("Search customers, jobs, addresses").fill("cafe");
       await page.getByRole("option", { name: /Oak Street Cafe/ }).click();
       await expect(page.getByRole("heading", { name: /Oak Street Cafe/ })).toBeVisible();
-      await page.getByRole("link", { name: "Today" }).first().click();
+      await browse(page, "Today");
 
       await page.getByRole("radio", { name: "Maintenance" }).click();
       await expect(page.getByRole("radio", { name: "Maintenance" })).toHaveAttribute("aria-checked", "true");
       await page.getByTestId("start-job").click();
       await expect(page.getByTestId("listening-status")).toBeVisible();
-      await page.getByRole("link", { name: "Today" }).click();
+      await browse(page, "Today");
       await expect(page.getByText("Visit in progress")).toBeVisible();
 
       await page.getByTestId("settings-link").click();
@@ -75,7 +84,7 @@ test.describe("tap through", () => {
       await noContrastIssues(page, `history ${theme}`);
       await page.getByRole("link", { name: "Back" }).click();
 
-      await page.getByRole("link", { name: "Customers" }).first().click();
+      await browse(page, "Customers");
       await expect(page.getByRole("heading", { name: "Customers" })).toBeVisible();
       await noContrastIssues(page, `customers ${theme}`);
       await page.getByRole("link", { name: "New" }).click();
@@ -119,7 +128,7 @@ test.describe("tap through", () => {
       await page.getByTestId("save-job").click();
       await expect(page.getByTestId("job-detail")).toContainText("Tap job updated");
 
-      await page.getByRole("link", { name: "Schedule" }).first().click();
+      await browse(page, "Schedule");
       await expect(page.getByTestId("schedule-screen")).toBeVisible();
       await noContrastIssues(page, `schedule ${theme}`);
       await page.getByRole("button", { name: "Day", exact: true }).click();
@@ -128,7 +137,7 @@ test.describe("tap through", () => {
       await page.getByRole("button", { name: "Week" }).click();
       await page.getByRole("button", { name: "Today", exact: true }).click();
 
-      await page.getByRole("link", { name: "Activity" }).first().click();
+      await browse(page, "Activity");
       await expect(page.getByTestId("activity-feed")).toBeVisible();
       await noContrastIssues(page, `activity ${theme}`);
       await page.getByRole("button", { name: "People" }).click();
@@ -142,7 +151,7 @@ test.describe("tap through", () => {
       await page.getByTestId("activity-feed").locator("ol button").first().click();
       await expect(page.locator("pre")).toHaveCount(0);
 
-      await page.getByRole("link", { name: "Customers" }).first().click();
+      await browse(page, "Customers");
       await page.getByTestId("account-link-seed-acct-vasquez").click();
       await noContrastIssues(page, `account ${theme}`);
       await page.getByTestId("ask-account").click();
@@ -182,7 +191,7 @@ test.describe("tap through", () => {
       await page.getByTestId("copy-summary").click();
       await page.getByTestId("share-summary").click();
       await page.getByTestId("done").click();
-      await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+      await expect(page.getByTestId("agent-home")).toBeVisible();
 
       const wide = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
       expect(wide).toBe(false);
@@ -195,7 +204,7 @@ test.describe("tap through", () => {
     const errors = watchErrors(page);
     await page.emulateMedia({ colorScheme: "light" });
     await page.addInitScript(() => localStorage.setItem("techcopilot.theme", "light"));
-    await page.goto("/?fast=1");
+    await page.goto("/?fast=1#/today");
     await expect(page.getByTestId("sidebar")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
     await noContrastIssues(page, "desktop today");

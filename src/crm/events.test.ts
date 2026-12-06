@@ -78,4 +78,34 @@ describe("event log", () => {
     expect(prepared.events.length).toBeGreaterThan(0);
     expect(prepared.accounts.find((account) => account.id === "seed-acct-vasquez")?.name).toBe("Elena Vasquez");
   });
+
+  it("undoes a reading the agent logged on a job", () => {
+    const seeded = seedDatabase(NOW);
+    const job = seeded.jobs.find((item) => item.id === "seed-job-vasquez");
+    if (!job) throw new Error("missing job");
+    const reading = { id: "m1", order: 1, at: "2026-06-15T14:00:00.000Z", kind: "flame_current" as const, label: "Flame sensor", value: 0.4, unit: "µA", raw: "0.4", derived: false };
+    const withReading = { ...job, measurements: [reading] };
+    const logged = appendEvent(
+      { ...seeded, jobs: seeded.jobs.map((item) => (item.id === job.id ? withReading : item)) },
+      {
+        id: "read-1",
+        at: "2026-06-15T14:00:00.000Z",
+        actor: AGENT_ACTOR,
+        type: "reading.logged",
+        entityType: "job",
+        entityId: job.id,
+        jobId: job.id,
+        accountId: job.accountId,
+        before: { measurements: [] },
+        after: { measurements: [reading] },
+        source: "agent_tool",
+        correlationId: "read-seed-job-vasquez",
+        summary: "Tech Copilot logged Flame sensor: 0.4 µA",
+      },
+    );
+    const undone = undoEvent(logged, "read-1", "2026-06-15T14:01:00.000Z", USER_ACTOR);
+    expect(isUndone(undone, "read-1")).toBe(true);
+    expect(undone.jobs.find((item) => item.id === job.id)?.measurements).toEqual([]);
+    expect(undone.events.at(-1)?.actorName).toBe("James");
+  });
 });

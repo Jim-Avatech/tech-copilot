@@ -52,6 +52,7 @@ interface SessionApi {
   toggleMic: () => void;
   submitText: (text: string) => void;
   endJob: (id: string) => void;
+  wrapVisit: (id: string) => string;
   deleteJob: (id: string) => void;
   useDemoPlate: (id: string) => void;
   confirmPlate: (id: string) => void;
@@ -234,6 +235,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const applied = applyUtterance(current, text, at);
     let next = applied.job;
     commit(next);
+    const added = next.measurements.filter((item) => !current.measurements.some((prev) => prev.id === item.id));
+    if (added.length > 0) {
+      commitDb(appendEvent(dbRef.current, {
+        at,
+        actor: AGENT_ACTOR,
+        type: "reading.logged",
+        entityType: "job",
+        entityId: jobId,
+        jobId,
+        accountId: next.accountId,
+        propertyId: next.propertyId,
+        before: { measurements: current.measurements },
+        after: { measurements: next.measurements },
+        source: "agent_tool",
+        correlationId: `read-${jobId}`,
+        summary: `Tech Copilot logged ${added.map((item) => measurementSummary(item)).join(", ")}`,
+      }));
+    }
     if (!applied.question) {
       patchPhase(jobId, { partial: "" });
       return;
@@ -261,23 +280,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     (job: Job) => {
       const speechSupported = stt.isSupported();
       tts.unlock();
-      if (job.demo) {
-        setPhase({ jobId: job.id, mode: "listening", partial: "", banner: null, micOn: false, speechSupported });
-        void tts.speak("Demo job. Playing a no-heat call.");
-      } else if (speechSupported) {
-        setPhase({ jobId: job.id, mode: "listening", partial: "", banner: null, micOn: true, speechSupported: true });
-        beginStt(job.id);
-      } else {
-        setPhase({
-          jobId: job.id,
-          mode: "mic-off",
-          partial: "",
-          banner: "This browser can't use the mic. Type notes and questions below.",
-          micOn: false,
-          speechSupported: false,
-        });
-      }
-      window.location.hash = `#/job/${job.id}`;
+      setPhase({
+        jobId: job.id,
+        mode: "mic-off",
+        partial: "",
+        banner: null,
+        micOn: false,
+        speechSupported,
+      });
+      const path = (window.location.hash.replace(/^#/, "") || "/").split("?")[0] ?? "/";
+      if (path !== "/") window.location.hash = `#/job/${job.id}`;
     },
     [beginStt, stt, tts],
   );
@@ -368,6 +380,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       void enqueue(() => ingest(id, text));
     },
     [enqueue],
+  );
+
+  const wrapVisit = useCallback(
+    (id: string) => {
+      stt.stop();
+      tts.cancel();
+      const next = endVisit(dbRef.current, id, new Date().toISOString());
+      commitDb(next);
+      setPhase((prev) => (prev?.jobId === id ? null : prev));
+      const job = next.jobs.find((item) => item.id === id);
+      return job?.summary?.customerNotes || job?.problem || "Visit wrapped up.";
+    },
+    [commitDb, stt, tts],
   );
 
   const endJob = useCallback(
@@ -465,6 +490,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const id = phase?.jobId;
     if (!id) return;
     const job = jobsRef.current.find((item) => item.id === id);
+    const path = (window.location.hash.replace(/^#/, "") || "/").split("?")[0] ?? "/";
+    if (path === "/") return;
     if (!job?.demo || job.status !== "in_progress" || job.demoBeat >= DEMO_BEATS.length) return;
     let cancelled = false;
     const run = async () => {
@@ -569,6 +596,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       toggleMic,
       submitText,
       endJob,
+      wrapVisit,
       deleteJob,
       useDemoPlate,
       confirmPlate,
@@ -595,6 +623,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       toggleMic,
       submitText,
       endJob,
+      wrapVisit,
       deleteJob,
       useDemoPlate,
       confirmPlate,

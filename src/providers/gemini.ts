@@ -52,6 +52,10 @@ export class GeminiModel implements LanguageModel {
     return spoken;
   }
 
+  async complete(input: { prompt: string }): Promise<string> {
+    return this.generate([{ text: input.prompt }], 800);
+  }
+
   async readNameplate(input: { imageBase64: string; mimeType: string; jobType: string }): Promise<NameplateRead> {
     const text = await this.generate(
       [

@@ -12,11 +12,14 @@ test("chat demo logs attributed activity", async ({ page }, testInfo) => {
   };
 
   await page.goto("/?fast=1");
+  await page.getByTestId("menu").click();
+  await page.getByTestId("browse-menu").getByRole("link", { name: "Today", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
   await expect(page.getByTestId("start-seed-appt-vasquez")).toBeVisible();
   await shoot("today_screen");
 
-  await page.getByRole("link", { name: "Customers" }).first().click();
+  await page.getByTestId("menu").click();
+  await page.getByTestId("browse-menu").getByRole("link", { name: "Customers", exact: true }).click();
   await page.getByTestId("account-link-seed-acct-vasquez").click();
   await expect(page.getByTestId("account-detail")).toContainText("Elena Vasquez");
   await shoot("account_detail");
@@ -47,7 +50,8 @@ test("chat demo logs attributed activity", async ({ page }, testInfo) => {
   await record.scrollIntoViewIfNeeded();
   if (testInfo.project.name === "chromium") await record.screenshot({ path: `${shots}/activity_timeline.png` });
 
-  await page.getByRole("link", { name: "Activity" }).first().click();
+  await page.getByTestId("menu").click();
+  await page.getByTestId("browse-menu").getByRole("link", { name: "Activity", exact: true }).click();
   const feed = page.getByTestId("activity-feed");
   await expect(feed).toContainText("Tech Copilot");
   await expect(feed).toContainText(/James undid/);
@@ -56,7 +60,7 @@ test("chat demo logs attributed activity", async ({ page }, testInfo) => {
 test("desktop sidebar", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "desktop only");
   mkdirSync(shots, { recursive: true });
-  await page.goto("/");
+  await page.goto("/#/today");
   await expect(page.getByTestId("sidebar")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
   await page.screenshot({ path: `${shots}/desktop_today.png` });

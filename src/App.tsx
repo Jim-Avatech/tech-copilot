@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Activity, Calendar, Moon, Search, Sparkles, Sun, Users } from "lucide-react";
+import { Activity, Calendar, Menu, Moon, Search, Sun, Users } from "lucide-react";
 import { useSession } from "./session/Session";
 import { AccountScreen } from "./ui/AccountScreen";
 import { ActivityScreen } from "./ui/ActivityScreen";
@@ -13,13 +13,16 @@ import { ScheduleScreen } from "./ui/ScheduleScreen";
 import { SettingsScreen } from "./ui/SettingsScreen";
 import { SummaryScreen } from "./ui/SummaryScreen";
 import { TodayScreen } from "./ui/TodayScreen";
+import { AgentScreen } from "./ui/AgentScreen";
 import { Button } from "@/components/ui/button";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useTheme } from "next-themes";
 import { Toaster } from "@/components/ui/sonner";
 
 type Route =
+  | { name: "agent" }
   | { name: "today" }
   | { name: "schedule" }
   | { name: "customers" }
@@ -46,7 +49,8 @@ function parseHash(hash: string): Route {
   const path = (hash.replace(/^#/, "") || "/").split("?")[0] ?? "/";
   const parts = path.split("/").filter(Boolean);
   const [head, id, extra] = parts;
-  if (!head) return { name: "today" };
+  if (!head || head === "agent") return { name: "agent" };
+  if (head === "today") return { name: "today" };
   if (head === "schedule") return { name: "schedule" };
   if (head === "customers") return { name: "customers" };
   if (head === "settings") return { name: "settings" };
@@ -89,8 +93,25 @@ function Shell() {
   const { jobs, db, ready } = useSession();
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   const [palette, setPalette] = useState(false);
+  const [menu, setMenu] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const { theme, setTheme } = useTheme();
+  const [keyboard, setKeyboard] = useState(false);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const check = () => {
+      const covered = window.innerHeight - viewport.height - viewport.offsetTop;
+      setKeyboard(covered > 140);
+    };
+    check();
+    viewport.addEventListener("resize", check);
+    viewport.addEventListener("scroll", check);
+    return () => {
+      viewport.removeEventListener("resize", check);
+      viewport.removeEventListener("scroll", check);
+    };
+  }, []);
   useEffect(() => {
     const onHash = () => setRoute(parseHash(window.location.hash));
     window.addEventListener("hashchange", onHash);
@@ -117,7 +138,8 @@ function Shell() {
     setTheme(document.documentElement.classList.contains("dark") ? "light" : "dark");
   };
 
-  let body: ReactNode = <TodayScreen />;
+  let body: ReactNode = <AgentScreen />;
+  if (route.name === "today") body = <TodayScreen />;
   if (route.name === "schedule") body = <ScheduleScreen />;
   else if (route.name === "customers") body = <CustomersScreen />;
   else if (route.name === "settings") body = <SettingsScreen />;
@@ -157,13 +179,13 @@ function Shell() {
     }
   }
 
-  const askId = db.accounts.some((account) => account.id === "seed-acct-vasquez") ? "seed-acct-vasquez" : db.accounts[0]?.id;
-  const askHref = askId ? `#/ask/account/${askId}` : "#/customers";
   const nav = [
-    { href: "#/", label: "Today", icon: Calendar, current: route.name === "today" },
+    { href: "#/", label: "Copilot", icon: Calendar, current: route.name === "agent" },
+    { href: "#/today", label: "Today", icon: Calendar, current: route.name === "today" },
     { href: "#/customers", label: "Customers", icon: Users, current: route.name === "customers" || route.name === "account" },
     { href: "#/schedule", label: "Schedule", icon: Calendar, current: route.name === "schedule" },
     { href: "#/activity", label: "Activity", icon: Activity, current: route.name === "activity" },
+    { href: "#/settings", label: "Settings", icon: Activity, current: route.name === "settings" },
   ];
   const openRecord = (hash: string) => {
     window.location.hash = hash;
@@ -172,7 +194,7 @@ function Shell() {
 
   return (
     <TooltipProvider>
-      <div className="mx-auto flex h-dvh max-w-6xl overflow-hidden bg-background text-foreground lg:max-w-none">
+      <div className="mx-auto flex h-full max-h-dvh max-w-6xl overflow-hidden bg-background text-foreground lg:max-w-none">
         <aside data-testid="sidebar" className="hidden w-60 shrink-0 flex-col border-r bg-sidebar p-4 lg:flex">
           <p className="px-2 text-sm font-semibold tracking-tight">Tech Copilot</p>
           <p className="px-2 pb-4 text-xs text-muted-foreground">Field book</p>
@@ -182,11 +204,13 @@ function Shell() {
                 {item.label}
               </a>
             ))}
-            <a href={askHref} className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted-foreground">Ask</a>
           </nav>
         </aside>
-        <div className="flex h-full min-w-0 flex-1 flex-col pt-[env(safe-area-inset-top)]">
-          <div className="flex items-center gap-2 border-b px-3 py-2 lg:px-6">
+        <div className="flex h-full min-w-0 flex-1 flex-col pt-[var(--safe-top)]">
+          <div className={`flex items-center gap-2 border-b px-3 py-2 lg:px-6 ${keyboard ? "hidden" : ""}`}>
+            <Button type="button" variant="outline" size="icon" className="size-11 lg:hidden" data-testid="menu" aria-label="Menu" onClick={() => setMenu(true)}>
+              <Menu />
+            </Button>
             <Button type="button" variant="outline" className="h-11 min-w-0 flex-1 justify-start px-3 font-normal text-muted-foreground" onClick={() => setPalette(true)} aria-label="Search">
               <Search className="size-4" /> Search
             </Button>
@@ -194,23 +218,25 @@ function Shell() {
               {theme === "dark" ? <Moon /> : <Sun />}
             </Button>
           </div>
-          <div ref={scroller} className={`min-h-0 flex-1 ${route.name === "job" || route.name === "ask-account" ? "flex flex-col overflow-hidden" : "overflow-y-auto px-4 py-4"}`}>
+          <div ref={scroller} className={`min-h-0 flex-1 ${route.name === "agent" || route.name === "job" || route.name === "ask-account" ? "flex flex-col overflow-hidden" : "overflow-y-auto px-4 py-4"}`}>
             {ready || route.name === "settings" ? body : <p className="text-sm text-muted-foreground">Opening the book…</p>}
           </div>
-          <nav className="grid grid-cols-5 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label="Primary">
+        </div>
+      </div>
+      {menu ? <Sheet open onOpenChange={setMenu}>
+        <SheetContent side="left" className="w-72" data-testid="browse-menu">
+          <SheetHeader>
+            <SheetTitle>Browse</SheetTitle>
+          </SheetHeader>
+          <nav className="flex flex-col gap-1 px-4">
             {nav.map((item) => (
-              <a key={item.href} href={item.href} className={`flex min-h-14 flex-col items-center justify-center text-[11px] ${item.current ? "text-primary" : "text-muted-foreground"}`}>
-                <item.icon className="mb-0.5 size-4" />
+              <a key={item.href} href={item.href} className="flex min-h-11 items-center rounded-lg px-3 text-sm" onClick={() => setMenu(false)}>
                 {item.label}
               </a>
             ))}
-            <a href={askHref} className={`flex min-h-14 flex-col items-center justify-center text-[11px] ${route.name === "ask-account" ? "text-primary" : "text-muted-foreground"}`}>
-              <Sparkles className="mb-0.5 size-4" />
-              Ask
-            </a>
           </nav>
-        </div>
-      </div>
+        </SheetContent>
+      </Sheet> : null}
       <CommandDialog open={palette} onOpenChange={setPalette}>
         <CommandInput placeholder="Search customers, jobs, addresses" />
         <CommandList>

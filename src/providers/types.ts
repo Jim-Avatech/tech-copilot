@@ -33,6 +33,8 @@ export interface TextToSpeech {
 export interface LanguageModel {
   readonly id: string;
   answer(input: { question: string; context: string }): Promise<string>;
+  /** Raw completion for structured specs. Not spoken aloud. */
+  complete(input: { prompt: string }): Promise<string>;
   readNameplate(input: { imageBase64: string; mimeType: string; jobType: string }): Promise<NameplateRead>;
 }
 
