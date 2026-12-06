@@ -3,6 +3,7 @@ import { addDays, formatDayLabel, formatWindow, localDate } from "../crm/dates";
 import { appointmentStatusLabel, formatAddress } from "../crm/labels";
 import { jobTypeLabel } from "../logic/format";
 import { useSession } from "../session/Session";
+import { Button } from "@/components/ui/button";
 
 export function ScheduleScreen() {
   const { db } = useSession();
@@ -21,60 +22,60 @@ export function ScheduleScreen() {
   }
 
   return (
-    <section className="screen job-screen">
-      <header className="topbar">
-        <div>
-          <p className="eyebrow">Book</p>
-          <h1>Schedule</h1>
-        </div>
+    <div className="mx-auto w-full max-w-2xl space-y-4" data-testid="schedule-screen">
+      <header>
+        <p className="text-xs font-medium text-muted-foreground">Book</p>
+        <h1 className="text-2xl font-semibold tracking-tight">Schedule</h1>
       </header>
-      <div className="log-scroll home-body">
-        <div className="segment" role="radiogroup" aria-label="Schedule range">
-          <button type="button" className={mode === "day" ? "segment-btn on" : "segment-btn"} onClick={() => setMode("day")}>
-            Day
-          </button>
-          <button type="button" className={mode === "week" ? "segment-btn on" : "segment-btn"} onClick={() => setMode("week")}>
-            Week
-          </button>
-        </div>
-        <div className="row-actions">
-          <button type="button" className="btn-ghost slim" onClick={() => setCursor(addDays(cursor, mode === "day" ? -1 : -7))}>
-            Earlier
-          </button>
-          <button type="button" className="btn-ghost slim" onClick={() => setCursor(new Date())}>
-            Today
-          </button>
-          <button type="button" className="btn-ghost slim" onClick={() => setCursor(addDays(cursor, mode === "day" ? 1 : 7))}>
-            Later
-          </button>
-        </div>
-        {[...groups.entries()].map(([date, list]) => (
-          <section key={date}>
-            <h2 className="day-label">{formatDayLabel(date, localDate(new Date()))}</h2>
-            <ul className="job-list">
-              {list.map((appointment) => {
-                const job = db.jobs.find((item) => item.id === appointment.jobId);
-                const account = db.accounts.find((item) => item.id === job?.accountId);
-                const property = db.properties.find((item) => item.id === job?.propertyId);
-                return (
-                  <li key={appointment.id}>
-                    <a href={`#/work/${appointment.jobId}`}>
-                      <span className="job-title">
-                        {formatWindow(appointment.windowStart, appointment.windowEnd)} · {account?.name ?? "Unassigned"}
-                      </span>
-                      <span className="job-meta">
-                        {property ? formatAddress(property.address) : "No property"}
-                        {job ? ` · ${jobTypeLabel(job.type)}` : ""} · {appointmentStatusLabel(appointment.status)}
-                      </span>
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ))}
-        {rows.length === 0 && <p className="empty-copy">No visits in this range.</p>}
+      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Schedule range">
+        <Button type="button" className="h-11" variant={mode === "day" ? "default" : "outline"} onClick={() => setMode("day")}>
+          Day
+        </Button>
+        <Button type="button" className="h-11" variant={mode === "week" ? "default" : "outline"} onClick={() => setMode("week")}>
+          Week
+        </Button>
       </div>
-    </section>
+      <div className="grid grid-cols-3 gap-2">
+        <Button type="button" variant="outline" className="h-11" onClick={() => setCursor(addDays(cursor, mode === "day" ? -1 : -7))}>
+          Earlier
+        </Button>
+        <Button type="button" variant="outline" className="h-11" onClick={() => setCursor(new Date())}>
+          Today
+        </Button>
+        <Button type="button" variant="outline" className="h-11" onClick={() => setCursor(addDays(cursor, mode === "day" ? 1 : 7))}>
+          Later
+        </Button>
+      </div>
+      <p className="text-sm text-muted-foreground" data-testid="schedule-range">
+        {formatDayLabel(start)}
+        {mode === "week" ? ` – ${formatDayLabel(end)}` : ""}
+      </p>
+      {[...groups.entries()].map(([day, list]) => (
+        <section key={day} className="space-y-2">
+          <h2 className="text-sm font-medium">{formatDayLabel(day)}</h2>
+          <ul className="space-y-2">
+            {list.map((appointment) => {
+              const job = db.jobs.find((item) => item.id === appointment.jobId);
+              const account = db.accounts.find((item) => item.id === job?.accountId);
+              const property = db.properties.find((item) => item.id === job?.propertyId);
+              return (
+                <li key={appointment.id}>
+                  <a href={`#/work/${appointment.jobId}`} className="block min-h-11 rounded-xl border bg-card p-4 text-card-foreground">
+                    <span className="block font-medium">
+                      {formatWindow(appointment.windowStart, appointment.windowEnd)} · {account?.name ?? "Unassigned"}
+                    </span>
+                    <span className="text-sm text-muted-foreground">
+                      {property ? formatAddress(property.address) : "No property"}
+                      {job ? ` · ${jobTypeLabel(job.type)}` : ""} · {appointmentStatusLabel(appointment.status)}
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+      {rows.length === 0 && <p className="text-sm text-muted-foreground">No visits in this range.</p>}
+    </div>
   );
 }

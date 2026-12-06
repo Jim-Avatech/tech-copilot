@@ -2,17 +2,19 @@ import { equipmentForProperty, eventsForEquipment, jobsForProperty } from "../cr
 import { formatAddress, jobStatusLabel } from "../crm/labels";
 import { equipmentLabel, jobTypeLabel } from "../logic/format";
 import { useSession } from "../session/Session";
-import { BackIcon } from "./icons";
+import { RecordActivity } from "./ActivityScreen";
+import { Screen } from "./page";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
 export function PropertyScreen({ id }: { id: string }) {
   const { db } = useSession();
   const property = db.properties.find((item) => item.id === id);
   if (!property) {
     return (
-      <section className="screen">
-        <a href="#/customers">Customers</a>
-        <h1>That property isn't on this phone</h1>
-      </section>
+      <Screen title="Missing property" back="#/customers">
+        <p className="text-sm text-muted-foreground">That property isn't on this phone.</p>
+      </Screen>
     );
   }
   const account = db.accounts.find((item) => item.id === property.accountId);
@@ -20,64 +22,60 @@ export function PropertyScreen({ id }: { id: string }) {
   const jobs = jobsForProperty(db, id);
 
   return (
-    <section className="screen job-screen" data-testid="property-detail">
-      <header className="topbar">
-        <a className="icon-btn" href={`#/account/${property.accountId}`} aria-label="Back">
-          <BackIcon />
-        </a>
-        <div>
-          <p className="eyebrow">{account?.name ?? "Property"}</p>
-          <h1>{property.name}</h1>
-        </div>
-        <a className="text-link" href={`#/property/${id}/edit`}>
-          Edit
-        </a>
-      </header>
-      <div className="log-scroll stack">
-        <p>{formatAddress(property.address)}</p>
-        <section className="card">
-          <h2>Access</h2>
-          <p>{property.accessNotes || "No access notes yet."}</p>
-        </section>
-        <h2>Equipment</h2>
-        <ul className="job-list" data-testid="property-equipment">
-          {units.map((unit) => (
-            <li key={unit.id} className="card">
-              <strong>
-                {[unit.brand, equipmentLabel(unit.equipmentType)].filter(Boolean).join(" ")}
-              </strong>
-              {unit.model && <span className="mono">{unit.model}</span>}
-              {unit.serial && <span className="job-meta">Serial {unit.serial}</span>}
-              {unit.manufactureDate && (
-                <span className="job-meta">
+    <Screen
+      testId="property-detail"
+      title={property.name}
+      eyebrow={account?.name ?? "Property"}
+      back={`#/account/${property.accountId}`}
+      actions={
+        <Button variant="outline" className="h-11" asChild>
+          <a href={`#/property/${id}/edit`}>Edit</a>
+        </Button>
+      }
+    >
+      <p className="text-sm">{formatAddress(property.address)}</p>
+      <Card className="gap-2 p-4">
+        <h2 className="text-sm font-medium">Access</h2>
+        <p className="text-sm text-muted-foreground">{property.accessNotes || "No access notes yet."}</p>
+      </Card>
+      <h2 className="text-sm font-medium">Equipment</h2>
+      <ul className="space-y-2" data-testid="property-equipment">
+        {units.map((unit) => (
+          <li key={unit.id}>
+            <Card className="gap-1 p-4">
+              <p className="font-medium">{[unit.brand, equipmentLabel(unit.equipmentType)].filter(Boolean).join(" ")}</p>
+              {unit.model ? <p className="font-mono text-sm">{unit.model}</p> : null}
+              {unit.serial ? <p className="text-sm text-muted-foreground">Serial {unit.serial}</p> : null}
+              {unit.manufactureDate ? (
+                <p className="text-sm text-muted-foreground">
                   Built {unit.manufactureDate}
                   {unit.guessedFields.includes("manufactureDate") ? " · Interpreted" : ""}
-                </span>
-              )}
-              {unit.locationNote && <span className="job-meta">{unit.locationNote}</span>}
-              <ul className="event-list">
+                </p>
+              ) : null}
+              <ul className="mt-2 list-disc pl-4 text-sm text-muted-foreground">
                 {eventsForEquipment(db, unit.id).map((event) => (
                   <li key={event.id}>{event.summary}</li>
                 ))}
               </ul>
-            </li>
-          ))}
-          {units.length === 0 && <li className="empty-copy">No equipment on file. A nameplate scan on a job here will add it.</li>}
-        </ul>
-        <h2>Jobs</h2>
-        <ul className="job-list">
-          {jobs.map((job) => (
-            <li key={job.id}>
-              <a href={`#/work/${job.id}`}>
-                <span className="job-title">{job.problem || jobTypeLabel(job.type)}</span>
-                <span className="job-meta">
-                  {jobTypeLabel(job.type)} · {jobStatusLabel(job.status)}
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
+            </Card>
+          </li>
+        ))}
+        {units.length === 0 && <li className="text-sm text-muted-foreground">No equipment on file. A confirmed nameplate scan on a job here will add it.</li>}
+      </ul>
+      <h2 className="text-sm font-medium">Jobs</h2>
+      <ul className="space-y-2">
+        {jobs.map((job) => (
+          <li key={job.id}>
+            <a href={`#/work/${job.id}`} className="block rounded-xl border bg-card p-4 text-card-foreground">
+              <span className="block font-medium">{job.problem || jobTypeLabel(job.type)}</span>
+              <span className="text-sm text-muted-foreground">
+                {jobTypeLabel(job.type)} · {jobStatusLabel(job.status)}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      <RecordActivity entityType="property" entityId={id} />
+    </Screen>
   );
 }

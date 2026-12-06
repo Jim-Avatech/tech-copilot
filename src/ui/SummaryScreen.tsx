@@ -1,108 +1,64 @@
-import { useState } from "react";
+import { toast } from "sonner";
 import { jobTypeLabel } from "../logic/format";
 import { buildJobSummary, formatSummaryText } from "../logic/summary";
 import { jobTitle, jobToExport } from "../model/job";
 import type { Job } from "../model/types";
-import { BackIcon } from "./icons";
 import { copyText, downloadJson, shareOrCopy } from "./share";
+import { Screen } from "./page";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
 export function SummaryScreen({ job }: { job: Job }) {
   const summary = job.summary ?? buildJobSummary(job);
-  const [toast, setToast] = useState<string | null>(null);
   const text = formatSummaryText({ ...job, summary });
 
-  function flash(message: string) {
-    setToast(message);
-    window.setTimeout(() => setToast(null), 2400);
-  }
-
   return (
-    <section className="screen summary-screen">
-      <header className="topbar">
-        <a className="icon-btn" href="#/" aria-label="Back">
-          <BackIcon />
-        </a>
-        <div>
-          <p className="eyebrow">
-            {jobTypeLabel(job.type)}
-            {job.demo ? " · Demo" : ""}
-          </p>
-          <h1>Job summary</h1>
-        </div>
-      </header>
-      <article className="stack summary" data-testid="job-summary">
-        <p className="summary-title">{jobTitle(job)}</p>
-        <section>
-          <h2>Equipment</h2>
-          <p>{summary.equipment}</p>
+    <Screen
+      title="Job summary"
+      eyebrow={`${jobTypeLabel(job.type)}${job.demo ? " · Demo" : ""}`}
+      back={job.accountId ? `#/account/${job.accountId}` : "#/"}
+    >
+      <article className="space-y-4" data-testid="job-summary">
+        <p className="text-lg font-semibold tracking-tight">{jobTitle(job)}</p>
+        <section className="space-y-1">
+          <h2 className="text-sm font-medium">Equipment</h2>
+          <p className="text-sm text-muted-foreground">{summary.equipment}</p>
         </section>
-        <section>
-          <h2>Findings</h2>
-          {summary.findings.length === 0 ? <p className="muted">None recorded.</p> : <ul>{summary.findings.map((item) => <li key={item}>{item}</li>)}</ul>}
+        <section className="space-y-1">
+          <h2 className="text-sm font-medium">Findings</h2>
+          {summary.findings.length === 0 ? <p className="text-sm text-muted-foreground">None recorded.</p> : <ul className="list-disc pl-4 text-sm text-muted-foreground">{summary.findings.map((item) => <li key={item}>{item}</li>)}</ul>}
         </section>
-        <section>
-          <h2>Measurements</h2>
-          {summary.measurements.length === 0 ? (
-            <p className="muted">None recorded.</p>
-          ) : (
-            <ul>{summary.measurements.map((item) => <li key={item}>{item}</li>)}</ul>
-          )}
+        <section className="space-y-1">
+          <h2 className="text-sm font-medium">Measurements</h2>
+          {summary.measurements.length === 0 ? <p className="text-sm text-muted-foreground">None recorded.</p> : <ul className="list-disc pl-4 text-sm text-muted-foreground">{summary.measurements.map((item) => <li key={item}>{item}</li>)}</ul>}
         </section>
-        <section>
-          <h2>Work done</h2>
-          {summary.workDone.length === 0 ? <p className="muted">None recorded.</p> : <ul>{summary.workDone.map((item) => <li key={item}>{item}</li>)}</ul>}
+        <section className="space-y-1">
+          <h2 className="text-sm font-medium">Work done</h2>
+          {summary.workDone.length === 0 ? <p className="text-sm text-muted-foreground">None recorded.</p> : <ul className="list-disc pl-4 text-sm text-muted-foreground">{summary.workDone.map((item) => <li key={item}>{item}</li>)}</ul>}
         </section>
-        <section>
-          <h2>Recommendations</h2>
-          <ul>{summary.recommendations.map((item) => <li key={item}>{item}</li>)}</ul>
+        <section className="space-y-1">
+          <h2 className="text-sm font-medium">Recommendations</h2>
+          <ul className="list-disc pl-4 text-sm text-muted-foreground">{summary.recommendations.map((item) => <li key={item}>{item}</li>)}</ul>
         </section>
-        <section className="customer-notes">
-          <h2>Customer notes</h2>
-          <p>{summary.customerNotes}</p>
-        </section>
-        <div className="row-actions">
-          <button
-            type="button"
-            className="btn-primary slim"
-            data-testid="copy-summary"
-            onClick={() => {
-              void copyText(text).then((ok) => flash(ok ? "Summary copied" : "Couldn't copy. Select the customer notes instead."));
-            }}
-          >
+        <Card className="gap-2 p-4">
+          <h2 className="text-sm font-medium">Customer notes</h2>
+          <p className="text-sm">{summary.customerNotes}</p>
+        </Card>
+        <div className="grid grid-cols-3 gap-2">
+          <Button className="h-11" data-testid="copy-summary" onClick={() => void copyText(text).then((ok) => toast(ok ? "Summary copied" : "Couldn't copy"))}>
             Copy
-          </button>
-          <button
-            type="button"
-            className="btn-ghost slim"
-            data-testid="share-summary"
-            onClick={() => {
-              void shareOrCopy(`Tech Copilot · ${jobTitle(job)}`, text).then((result) => {
-                if (result === "shared") flash("Share sheet opened");
-                else if (result === "copied") flash("Summary copied");
-                else flash("Share cancelled");
-              });
-            }}
-          >
+          </Button>
+          <Button variant="outline" className="h-11" data-testid="share-summary" onClick={() => void shareOrCopy(`Tech Copilot · ${jobTitle(job)}`, text).then((result) => toast(result === "failed" ? "Share cancelled" : "Summary ready"))}>
             Share
-          </button>
-          <button
-            type="button"
-            className="btn-ghost slim"
-            data-testid="export-json"
-            onClick={() => downloadJson(`tech-copilot-${job.id}.json`, jobToExport({ ...job, summary }))}
-          >
-            Export JSON
-          </button>
+          </Button>
+          <Button variant="outline" className="h-11" data-testid="export-json" onClick={() => downloadJson(`tech-copilot-${job.id}.json`, jobToExport({ ...job, summary }))}>
+            JSON
+          </Button>
         </div>
-        <a className="btn-primary slim center" href="#/" data-testid="done">
-          Done
-        </a>
+        <Button className="h-11 w-full" asChild>
+          <a href="#/" data-testid="done">Done</a>
+        </Button>
       </article>
-      {toast && (
-        <p className="toast" data-testid="toast" role="status">
-          {toast}
-        </p>
-      )}
-    </section>
+    </Screen>
   );
 }

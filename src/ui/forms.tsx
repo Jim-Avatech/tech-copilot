@@ -1,64 +1,64 @@
-import { useState, type ReactNode } from "react";
-import type { Account, Address, Appointment, Contact, ContactRole, Property } from "../crm/types";
-import { contactRoleLabel } from "../crm/labels";
+import { useState } from "react";
+import type { Account, Address, Contact, ContactRole, Property } from "../crm/types";
+import { contactRoleLabel, jobStatusLabel, priorityLabel } from "../crm/labels";
 import { jobTypeLabel } from "../logic/format";
 import { createJob } from "../model/job";
 import type { Job, JobStatus, JobType, Priority } from "../model/types";
 import { useSession } from "../session/Session";
-import { BackIcon } from "./icons";
+import { Screen } from "./page";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 function nowIso(): string {
   return new Date().toISOString();
 }
 
-function Field({ label, value, onChange, textarea = false }: { label: string; value: string; onChange: (value: string) => void; textarea?: boolean }) {
+function Field({ label, value, onChange, testId }: { label: string; value: string; onChange: (value: string) => void; testId?: string }) {
   return (
-    <label className="field-block">
-      {label}
-      {textarea ? <textarea value={value} onChange={(event) => onChange(event.target.value)} /> : <input value={value} onChange={(event) => onChange(event.target.value)} />}
-    </label>
+    <div className="space-y-2">
+      <Label>{label}</Label>
+      <Input className="h-11" data-testid={testId} value={value} onChange={(event) => onChange(event.target.value)} />
+    </div>
   );
 }
 
-function SelectField({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: { id: string; label: string }[] }) {
+function Area({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return (
-    <label className="field-block">
-      {label}
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
-        {options.map((option) => (
-          <option key={option.id} value={option.id}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="space-y-2">
+      <Label>{label}</Label>
+      <Textarea value={value} onChange={(event) => onChange(event.target.value)} />
+    </div>
   );
 }
 
-function Shell({ title, back, children }: { title: string; back: string; children: ReactNode }) {
+function Pick({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: { id: string; label: string }[] }) {
   return (
-    <section className="screen job-screen">
-      <header className="topbar">
-        <a className="icon-btn" href={back} aria-label="Back">
-          <BackIcon />
-        </a>
-        <div>
-          <h1>{title}</h1>
-        </div>
-      </header>
-      <form
-        className="log-scroll stack"
-        onSubmit={(event) => {
-          event.preventDefault();
-        }}
-      >
-        {children}
-      </form>
-    </section>
+    <div className="space-y-2">
+      <Label>{label}</Label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger className="h-11 w-full">
+          <SelectValue placeholder={label} />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((option) => (
+            <SelectItem key={option.id} value={option.id}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 
 const emptyAddress = (): Address => ({ line1: "", line2: "", city: "", region: "", postalCode: "" });
+const ROLES: ContactRole[] = ["owner", "tenant", "property_manager", "ap", "spouse", "other"];
+const JOB_TYPES: JobType[] = ["diagnostic", "maintenance", "install", "other"];
+const PRIORITIES: Priority[] = ["low", "normal", "high", "emergency"];
+const STATUSES: JobStatus[] = ["new", "scheduled", "in_progress", "on_hold", "completed", "canceled"];
 
 export function AccountForm({ existing, back }: { existing?: Account; back: string }) {
   const { saveAccount } = useSession();
@@ -70,28 +70,11 @@ export function AccountForm({ existing, back }: { existing?: Account; back: stri
   const [error, setError] = useState("");
 
   return (
-    <Shell title={existing ? "Edit customer" : "New customer"} back={back}>
-      <Field label="Name" value={name} onChange={setName} />
-      <SelectField
-        label="Type"
-        value={type}
-        onChange={(value) => setType(value as Account["type"])}
-        options={[
-          { id: "residential", label: "Household" },
-          { id: "commercial", label: "Business" },
-        ]}
-      />
-      <Field label="Billing street" value={address.line1} onChange={(line1) => setAddress({ ...address, line1 })} />
-      <Field label="City" value={address.city} onChange={(city) => setAddress({ ...address, city })} />
-      <Field label="State" value={address.region} onChange={(region) => setAddress({ ...address, region })} />
-      <Field label="Postal code" value={address.postalCode} onChange={(postalCode) => setAddress({ ...address, postalCode })} />
-      <Field label="Tags" value={tags} onChange={setTags} />
-      <Field label="Notes" value={notes} onChange={setNotes} textarea />
-      {error && <p className="help warn">{error}</p>}
-      <button
-        type="button"
-        className="btn-primary"
-        onClick={() => {
+    <Screen title={existing ? "Edit customer" : "New customer"} back={back} testId="account-form">
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
           if (!name.trim()) {
             setError("Name is required.");
             return;
@@ -112,13 +95,30 @@ export function AccountForm({ existing, back }: { existing?: Account; back: stri
           window.location.hash = `#/account/${account.id}`;
         }}
       >
-        Save
-      </button>
-    </Shell>
+        <Field label="Name" value={name} onChange={setName} testId="account-name" />
+        <Pick
+          label="Type"
+          value={type}
+          onChange={(value) => setType(value as Account["type"])}
+          options={[
+            { id: "residential", label: "Household" },
+            { id: "commercial", label: "Business" },
+          ]}
+        />
+        <Field label="Billing street" value={address.line1} onChange={(line1) => setAddress({ ...address, line1 })} />
+        <Field label="City" value={address.city} onChange={(city) => setAddress({ ...address, city })} />
+        <Field label="State" value={address.region} onChange={(region) => setAddress({ ...address, region })} />
+        <Field label="Postal code" value={address.postalCode} onChange={(postalCode) => setAddress({ ...address, postalCode })} />
+        <Field label="Tags" value={tags} onChange={setTags} />
+        <Area label="Notes" value={notes} onChange={setNotes} />
+        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        <Button type="submit" className="h-11 w-full" data-testid="save-account">
+          Save
+        </Button>
+      </form>
+    </Screen>
   );
 }
-
-const ROLES: ContactRole[] = ["owner", "tenant", "property_manager", "ap", "spouse", "other"];
 
 export function ContactForm({ accountId, existing }: { accountId: string; existing?: Contact }) {
   const { saveContact } = useSession();
@@ -130,22 +130,14 @@ export function ContactForm({ accountId, existing }: { accountId: string; existi
   const [notes, setNotes] = useState(existing?.notes ?? "");
 
   return (
-    <Shell title={existing ? "Edit contact" : "New contact"} back={`#/account/${accountId}`}>
-      <Field label="Name" value={name} onChange={setName} />
-      <SelectField label="Role" value={role} onChange={(value) => setRole(value as ContactRole)} options={ROLES.map((id) => ({ id, label: contactRoleLabel(id) }))} />
-      <Field label="Phone" value={phone} onChange={setPhone} />
-      <Field label="Email" value={email} onChange={setEmail} />
-      <button type="button" className={primary ? "segment-btn on" : "segment-btn"} onClick={() => setPrimary((value) => !value)}>
-        {primary ? "Primary contact" : "Make primary"}
-      </button>
-      <Field label="Notes" value={notes} onChange={setNotes} textarea />
-      <button
-        type="button"
-        className="btn-primary"
-        onClick={() => {
+    <Screen title={existing ? "Edit contact" : "New contact"} back={`#/account/${accountId}`} testId="contact-form">
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
           if (!name.trim()) return;
           const at = nowIso();
-          const contact: Contact = {
+          saveContact({
             id: existing?.id ?? crypto.randomUUID(),
             createdAt: existing?.createdAt ?? at,
             updatedAt: at,
@@ -157,14 +149,23 @@ export function ContactForm({ accountId, existing }: { accountId: string; existi
             primary,
             notes,
             seed: existing?.seed ?? false,
-          };
-          saveContact(contact);
+          });
           window.location.hash = `#/account/${accountId}`;
         }}
       >
-        Save
-      </button>
-    </Shell>
+        <Field label="Name" value={name} onChange={setName} testId="contact-name" />
+        <Pick label="Role" value={role} onChange={(value) => setRole(value as ContactRole)} options={ROLES.map((id) => ({ id, label: contactRoleLabel(id) }))} />
+        <Field label="Phone" value={phone} onChange={setPhone} testId="contact-phone" />
+        <Field label="Email" value={email} onChange={setEmail} />
+        <Button type="button" variant={primary ? "default" : "outline"} className="h-11 w-full" onClick={() => setPrimary((value) => !value)}>
+          {primary ? "Primary contact" : "Make primary"}
+        </Button>
+        <Area label="Notes" value={notes} onChange={setNotes} />
+        <Button type="submit" className="h-11 w-full" data-testid="save-contact">
+          Save
+        </Button>
+      </form>
+    </Screen>
   );
 }
 
@@ -175,18 +176,11 @@ export function PropertyForm({ accountId, existing }: { accountId: string; exist
   const [accessNotes, setAccessNotes] = useState(existing?.accessNotes ?? "");
 
   return (
-    <Shell title={existing ? "Edit property" : "New property"} back={`#/account/${accountId}`}>
-      <Field label="Name" value={name} onChange={setName} />
-      <Field label="Street" value={address.line1} onChange={(line1) => setAddress({ ...address, line1 })} />
-      <Field label="Unit" value={address.line2} onChange={(line2) => setAddress({ ...address, line2 })} />
-      <Field label="City" value={address.city} onChange={(city) => setAddress({ ...address, city })} />
-      <Field label="State" value={address.region} onChange={(region) => setAddress({ ...address, region })} />
-      <Field label="Postal code" value={address.postalCode} onChange={(postalCode) => setAddress({ ...address, postalCode })} />
-      <Field label="Access notes" value={accessNotes} onChange={setAccessNotes} textarea />
-      <button
-        type="button"
-        className="btn-primary"
-        onClick={() => {
+    <Screen title={existing ? "Edit property" : "New property"} back={`#/account/${accountId}`} testId="property-form">
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
           if (!name.trim() || !address.line1.trim()) return;
           const at = nowIso();
           const property: Property = {
@@ -203,15 +197,20 @@ export function PropertyForm({ accountId, existing }: { accountId: string; exist
           window.location.hash = `#/property/${property.id}`;
         }}
       >
-        Save
-      </button>
-    </Shell>
+        <Field label="Name" value={name} onChange={setName} testId="property-name" />
+        <Field label="Street" value={address.line1} onChange={(line1) => setAddress({ ...address, line1 })} testId="property-street" />
+        <Field label="Unit" value={address.line2} onChange={(line2) => setAddress({ ...address, line2 })} />
+        <Field label="City" value={address.city} onChange={(city) => setAddress({ ...address, city })} />
+        <Field label="State" value={address.region} onChange={(region) => setAddress({ ...address, region })} />
+        <Field label="Postal code" value={address.postalCode} onChange={(postalCode) => setAddress({ ...address, postalCode })} />
+        <Area label="Access notes" value={accessNotes} onChange={setAccessNotes} />
+        <Button type="submit" className="h-11 w-full" data-testid="save-property">
+          Save
+        </Button>
+      </form>
+    </Screen>
   );
 }
-
-const JOB_TYPES: JobType[] = ["diagnostic", "maintenance", "install", "other"];
-const PRIORITIES: Priority[] = ["low", "normal", "high", "emergency"];
-const STATUSES: JobStatus[] = ["new", "scheduled", "in_progress", "on_hold", "completed", "canceled"];
 
 export function JobForm({ accountId, existing }: { accountId: string; existing?: Job }) {
   const { db, saveJob } = useSession();
@@ -225,19 +224,11 @@ export function JobForm({ accountId, existing }: { accountId: string; existing?:
   const [contactId, setContactId] = useState(existing?.contactId ?? contacts.find((contact) => contact.primary)?.id ?? contacts[0]?.id ?? "");
 
   return (
-    <Shell title={existing ? "Edit job" : "New job"} back={`#/account/${accountId}`}>
-      <Field label="Problem" value={problem} onChange={setProblem} textarea />
-      <SelectField label="Type" value={type} onChange={(value) => setType(value as JobType)} options={JOB_TYPES.map((id) => ({ id, label: jobTypeLabel(id) }))} />
-      <SelectField label="Priority" value={priority} onChange={(value) => setPriority(value as Priority)} options={PRIORITIES.map((id) => ({ id, label: id }))} />
-      {existing && (
-        <SelectField label="Status" value={status} onChange={(value) => setStatus(value as JobStatus)} options={STATUSES.map((id) => ({ id, label: id.replace("_", " ") }))} />
-      )}
-      <SelectField label="Property" value={propertyId} onChange={setPropertyId} options={properties.map((property) => ({ id: property.id, label: property.name }))} />
-      <SelectField label="Contact" value={contactId} onChange={setContactId} options={contacts.map((contact) => ({ id: contact.id, label: contact.name }))} />
-      <button
-        type="button"
-        className="btn-primary"
-        onClick={() => {
+    <Screen title={existing ? "Edit job" : "New job"} back={existing ? `#/work/${existing.id}` : `#/account/${accountId}`} testId="job-form">
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
           if (!problem.trim()) return;
           const at = nowIso();
           const base = existing ?? createJob(type, { status: "new", now: at });
@@ -256,31 +247,38 @@ export function JobForm({ accountId, existing }: { accountId: string; existing?:
           window.location.hash = `#/work/${job.id}`;
         }}
       >
-        Save
-      </button>
-    </Shell>
+        <Area label="Problem" value={problem} onChange={setProblem} />
+        <Pick label="Type" value={type} onChange={(value) => setType(value as JobType)} options={JOB_TYPES.map((id) => ({ id, label: jobTypeLabel(id) }))} />
+        <Pick label="Priority" value={priority} onChange={(value) => setPriority(value as Priority)} options={PRIORITIES.map((id) => ({ id, label: priorityLabel(id) }))} />
+        {existing ? <Pick label="Status" value={status} onChange={(value) => setStatus(value as JobStatus)} options={STATUSES.map((id) => ({ id, label: jobStatusLabel(id) }))} /> : null}
+        {properties.length > 0 ? <Pick label="Property" value={propertyId} onChange={setPropertyId} options={properties.map((property) => ({ id: property.id, label: property.name }))} /> : null}
+        {contacts.length > 0 ? <Pick label="Contact" value={contactId} onChange={setContactId} options={contacts.map((contact) => ({ id: contact.id, label: contact.name }))} /> : null}
+        <Button type="submit" className="h-11 w-full" data-testid="save-job">
+          Save
+        </Button>
+      </form>
+    </Screen>
   );
 }
 
 export function AppointmentForm({ jobId }: { jobId: string }) {
   const { saveAppointment } = useSession();
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  });
   const [windowStart, setWindowStart] = useState("08:00");
   const [windowEnd, setWindowEnd] = useState("10:00");
   const [tech, setTech] = useState("Alex Rivera");
 
   return (
-    <Shell title="New appointment" back={`#/work/${jobId}`}>
-      <Field label="Date" value={date} onChange={setDate} />
-      <Field label="Arrive after" value={windowStart} onChange={setWindowStart} />
-      <Field label="Arrive before" value={windowEnd} onChange={setWindowEnd} />
-      <Field label="Tech" value={tech} onChange={setTech} />
-      <button
-        type="button"
-        className="btn-primary"
-        onClick={() => {
+    <Screen title="New appointment" back={`#/work/${jobId}`} testId="appointment-form">
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
           const at = nowIso();
-          const appointment: Appointment = {
+          saveAppointment({
             id: crypto.randomUUID(),
             createdAt: at,
             updatedAt: at,
@@ -291,13 +289,18 @@ export function AppointmentForm({ jobId }: { jobId: string }) {
             tech: tech.trim() || "Unassigned",
             status: "scheduled",
             seed: false,
-          };
-          saveAppointment(appointment);
+          });
           window.location.hash = `#/work/${jobId}`;
         }}
       >
-        Save
-      </button>
-    </Shell>
+        <Field label="Date" value={date} onChange={setDate} testId="appt-date" />
+        <Field label="Arrive after" value={windowStart} onChange={setWindowStart} testId="appt-start" />
+        <Field label="Arrive before" value={windowEnd} onChange={setWindowEnd} testId="appt-end" />
+        <Field label="Tech" value={tech} onChange={setTech} testId="appt-tech" />
+        <Button type="submit" className="h-11 w-full" data-testid="save-appointment">
+          Save
+        </Button>
+      </form>
+    </Screen>
   );
 }

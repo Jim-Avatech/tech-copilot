@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { Check, Mic, X } from "lucide-react";
+import { toast } from "sonner";
 import { DEMO_BEATS, isFastPace } from "../logic/demo";
 import { formatMeasurementValue, jobTypeLabel, measurementHint } from "../logic/format";
 import { jobTimeline } from "../model/job";
@@ -34,11 +35,13 @@ function useReveal(text: string, active: boolean) {
 }
 
 export function ChatScreen({ job, contextLabel, contextHref }: { job: Job | null; contextLabel: string; contextHref?: string }) {
-  const { db, phase, toggleMic, submitText, endJob, useDemoPlate, confirmPlate, undo, startAppointment } = useSession();
+  const { db, phase, toggleMic, submitText, endJob, useDemoPlate, confirmPlate, undo, startAppointment, readPlateFile, dismissBanner } = useSession();
   const [draft, setDraft] = useState("");
   const [contextOn, setContextOn] = useState(true);
   const [plateOpen, setPlateOpen] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const [endKey, setEndKey] = useState(0);
+  const plateFile = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const live = job && phase?.jobId === job.id ? phase : null;
   const timeline = job ? jobTimeline(job) : [];
@@ -73,7 +76,7 @@ export function ChatScreen({ job, contextLabel, contextHref }: { job: Job | null
           <h1 className="truncate text-lg font-semibold tracking-tight">{job?.problem || "Ask Tech Copilot"}</h1>
         </div>
         {job && (
-          <Button type="button" variant="outline" data-testid="end-job" onClick={() => setConfirmEnd(true)}>
+          <Button type="button" variant="outline" className="h-11" data-testid="end-job" onClick={() => { setEndKey((value) => value + 1); setConfirmEnd(true); }}>
             End
           </Button>
         )}
@@ -81,17 +84,19 @@ export function ChatScreen({ job, contextLabel, contextHref }: { job: Job | null
 
       <div className="flex items-center gap-2 px-4 py-2">
         <p className="text-sm text-muted-foreground" data-testid="listening-status" role="status">
-          <span className={`mr-2 inline-block size-2 rounded-full ${mode === "listening" ? "bg-emerald-500" : mode === "speaking" ? "bg-primary" : "bg-muted-foreground"}`} />
+          <span className={`mr-2 inline-block size-2 rounded-full ${mode === "listening" || mode === "speaking" ? "bg-primary" : "bg-muted-foreground"}`} />
           {job ? status : "Ready"}
           {live?.partial ? <span className="ml-2 italic">{live.partial}</span> : null}
         </p>
         {contextOn && (
-          <Badge variant="secondary" data-testid="context-chip" className="max-w-[60%] truncate">
-            {contextHref ? <a href={contextHref}>{contextLabel}</a> : contextLabel}
-            <button type="button" className="ml-1" aria-label="Remove context" data-testid="remove-context" onClick={() => setContextOn(false)}>
-              <X className="size-3" />
-            </button>
-          </Badge>
+          <div className="flex min-w-0 items-center" data-testid="context-chip">
+            <Badge variant="secondary" className="max-w-[12rem] truncate">
+              {contextHref ? <a href={contextHref}>{contextLabel}</a> : contextLabel}
+            </Badge>
+            <Button type="button" variant="ghost" size="icon" className="size-11" aria-label="Remove context" data-testid="remove-context" onClick={() => setContextOn(false)}>
+              <X />
+            </Button>
+          </div>
         )}
       </div>
 
@@ -101,13 +106,10 @@ export function ChatScreen({ job, contextLabel, contextHref }: { job: Job | null
             <p className="text-sm text-muted-foreground">I can use the record you opened. Nothing is changed until you confirm it.</p>
             <div className="mt-3 flex flex-wrap gap-2">
               {demoAppt && (
-                <Button type="button" data-testid="start-demo-chat" onClick={() => startAppointment(demoAppt.id)}>
+                <Button type="button" className="h-11" data-testid="start-demo-chat" onClick={() => startAppointment(demoAppt.id)}>
                   Start no-heat demo
                 </Button>
               )}
-              <Button type="button" variant="outline" onClick={() => submitText("What's the next step?")}>
-                What's the next step?
-              </Button>
             </div>
           </Card>
         )}
@@ -159,33 +161,33 @@ export function ChatScreen({ job, contextLabel, contextHref }: { job: Job | null
           <Card className="p-4" data-testid="nameplate-card">
             <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{job.demo ? "Sample plate" : "From the photo"}</p>
             <h2 className="mt-1 text-xl font-semibold tracking-tight">{job.card.headline}</h2>
-            <div className="mt-3 grid grid-cols-2 gap-2">
+            <dl className="mt-3 divide-y">
               {job.card.specs.map((spec) => (
-                <div key={spec.label} className="rounded-lg bg-muted/60 p-2">
-                  <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                <div key={spec.label} className="flex items-baseline justify-between gap-3 py-2">
+                  <dt className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                     {spec.label}
                     {spec.guessed ? <Badge className="ml-1" variant="secondary">Interpreted</Badge> : null}
-                  </p>
-                  <p className="font-mono text-sm">{spec.value}</p>
+                  </dt>
+                  <dd className="text-right font-mono text-sm">{spec.value}</dd>
                 </div>
               ))}
-            </div>
+            </dl>
             <p className="mt-3 text-xs text-muted-foreground">{job.card.disclaimer}</p>
           </Card>
         )}
 
         {pendingSave && (
-          <Card className="flex items-center justify-between gap-3 p-3" data-testid="agent-action">
-            <p className="text-sm">Save this plate to the property?</p>
-            <Button type="button" data-testid="confirm-save" onClick={() => job && confirmPlate(job.id)}>
+          <Card className="flex-row items-center gap-3 p-3" data-testid="agent-action">
+            <p className="min-w-0 flex-1 text-sm">Save this plate to the property?</p>
+            <Button type="button" className="h-11 shrink-0" data-testid="confirm-save" onClick={() => job && confirmPlate(job.id)}>
               <Check className="size-4" /> Confirm
             </Button>
           </Card>
         )}
         {saves.map((event) => (
-          <Card key={event.id} className="flex items-center justify-between gap-3 p-3" data-testid="agent-action">
-            <p className="text-sm">{event.summary}</p>
-            <Button type="button" variant="outline" data-testid="undo-save" onClick={() => undo(event.id)}>
+          <Card key={event.id} className="flex-row items-center gap-3 p-3" data-testid="agent-action">
+            <p className="min-w-0 flex-1 text-sm">{event.summary}</p>
+            <Button type="button" variant="outline" className="h-11 shrink-0" data-testid="undo-save" onClick={() => undo(event.id)}>
               Undo
             </Button>
           </Card>
@@ -193,25 +195,60 @@ export function ChatScreen({ job, contextLabel, contextHref }: { job: Job | null
         <div ref={endRef} />
       </div>
 
+      {live?.banner ? (
+        <div className="mx-3 mb-2 flex items-center gap-2 rounded-lg bg-muted px-3" data-testid="mic-banner">
+          <p className="flex-1 text-sm">{live.banner}</p>
+          <Button type="button" variant="ghost" className="h-11" onClick={dismissBanner}>Dismiss</Button>
+        </div>
+      ) : null}
+
+      {job ? (
       <form
-        className="flex items-center gap-2 border-t p-3"
+        className="space-y-2 border-t p-3"
         onSubmit={(event) => {
           event.preventDefault();
           const text = draft.trim();
-          if (!text || !job) return;
+          if (!text) return;
           submitText(text);
           setDraft("");
         }}
       >
-        <Button type="button" size="icon" variant={live?.micOn ? "default" : "outline"} className="size-11" data-testid="mic-toggle" aria-pressed={Boolean(live?.micOn)} aria-label={live?.micOn ? "Turn microphone off" : "Turn microphone on"} onClick={toggleMic}>
-          <Mic />
-        </Button>
-        <Button type="button" variant="outline" className="h-11" data-testid="capture-nameplate" onClick={() => { if (job?.demo && !job.equipment) useDemoPlate(job.id); setPlateOpen(true); }}>
-          Plate
-        </Button>
-        <Input data-testid="composer" value={draft} placeholder={job ? "Reading, finding, or question" : "Ask about this record"} className="h-11" onChange={(event) => setDraft(event.target.value)} />
-        <Button type="submit" className="h-11" data-testid="composer-send">Send</Button>
+        <Input data-testid="composer" value={draft} placeholder="Reading, finding, or question" className="h-11" onChange={(event) => setDraft(event.target.value)} />
+        <div className="grid grid-cols-[auto_1fr_auto] gap-2">
+          <Button type="button" size="icon" variant={live?.micOn ? "default" : "outline"} className="size-11" data-testid="mic-toggle" aria-pressed={Boolean(live?.micOn)} aria-label={live?.micOn ? "Turn microphone off" : "Turn microphone on"} onClick={toggleMic}>
+            <Mic />
+          </Button>
+          <Button type="button" variant="outline" className="h-11" data-testid="capture-nameplate" onClick={() => {
+            if (job.demo && !job.equipment) {
+              useDemoPlate(job.id);
+              setPlateOpen(true);
+              return;
+            }
+            plateFile.current?.click();
+          }}>
+            Plate
+          </Button>
+          <Button type="submit" className="h-11" data-testid="composer-send">Send</Button>
+        </div>
+        <input
+          ref={plateFile}
+          data-testid="plate-file"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="sr-only"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (!file) return;
+            void readPlateFile(job.id, file).then((message) => {
+              if (message) toast.error(message);
+              else setPlateOpen(true);
+            });
+          }}
+        />
       </form>
+      ) : null}
 
       <Sheet open={plateOpen} onOpenChange={setPlateOpen}>
         <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto">
@@ -224,24 +261,24 @@ export function ChatScreen({ job, contextLabel, contextHref }: { job: Job | null
               <ul className="mt-3 list-disc space-y-1 pl-4 text-muted-foreground">
                 {job.card.failures.slice(0, 4).map((item) => <li key={item}>{item}</li>)}
               </ul>
-              <Button type="button" className="mt-4" data-testid="close-nameplate" onClick={() => setPlateOpen(false)}>Back to chat</Button>
+              <Button type="button" className="mt-4 h-11" data-testid="close-nameplate" onClick={() => setPlateOpen(false)}>Back to chat</Button>
             </div>
           ) : (
             <div className="px-4 pb-6">
-              <Button type="button" onClick={() => job && useDemoPlate(job.id)}>Load sample plate</Button>
+              <Button type="button" className="h-11" onClick={() => { if (job) { useDemoPlate(job.id); } }}>Load sample plate</Button>
             </div>
           )}
         </SheetContent>
       </Sheet>
 
-      <Sheet open={confirmEnd} onOpenChange={setConfirmEnd}>
+      <Sheet key={endKey} open={confirmEnd} onOpenChange={setConfirmEnd}>
         <SheetContent side="bottom">
           <SheetHeader>
             <SheetTitle>End this job?</SheetTitle>
           </SheetHeader>
           <div className="flex flex-col gap-2 px-4 pb-6">
-            <Button type="button" data-testid="confirm-end" onClick={() => job && endJob(job.id)}>Build summary</Button>
-            <Button type="button" variant="outline" onClick={() => setConfirmEnd(false)}>Keep working</Button>
+            <Button type="button" className="h-11" data-testid="confirm-end" onClick={() => job && endJob(job.id)}>Build summary</Button>
+            <Button type="button" variant="outline" className="h-11" onClick={() => setConfirmEnd(false)}>Keep working</Button>
           </div>
         </SheetContent>
       </Sheet>

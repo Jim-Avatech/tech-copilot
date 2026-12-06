@@ -2,132 +2,129 @@ import { contactsForAccount, jobsForAccount, propertiesForAccount } from "../crm
 import { contactRoleLabel, formatAddress, jobStatusLabel, smsHref, telHref } from "../crm/labels";
 import { jobTypeLabel } from "../logic/format";
 import { useSession } from "../session/Session";
-import { BackIcon } from "./icons";
 import { RecordActivity } from "./ActivityScreen";
+import { Screen } from "./page";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
 export function AccountScreen({ id }: { id: string }) {
   const { db } = useSession();
   const account = db.accounts.find((item) => item.id === id);
-  if (!account) return <Missing />;
+  if (!account) {
+    return (
+      <Screen title="Missing customer" back="#/customers">
+        <p className="text-sm text-muted-foreground">That customer isn't on this phone.</p>
+      </Screen>
+    );
+  }
   const contacts = contactsForAccount(db, id);
   const properties = propertiesForAccount(db, id);
   const jobs = jobsForAccount(db, id);
 
   return (
-    <section className="screen job-screen" data-testid="account-detail">
-      <header className="topbar">
-        <a className="icon-btn" href="#/customers" aria-label="Back">
-          <BackIcon />
-        </a>
-        <div>
-          <p className="eyebrow">{account.type === "commercial" ? "Business" : "Household"}</p>
-          <h1>{account.name}</h1>
-        </div>
-        <a className="text-link" href={`#/ask/account/${id}`} data-testid="ask-account">
-          Ask
-        </a>
-        <a className="text-link" href={`#/account/${id}/edit`}>
-          Edit
-        </a>
-      </header>
-      <div className="log-scroll stack">
-        {account.tags.length > 0 && <p className="job-meta">{account.tags.join(" · ")}</p>}
-        <p>{formatAddress(account.billingAddress)}</p>
-        {account.notes && <p className="help">{account.notes}</p>}
+    <Screen
+      testId="account-detail"
+      title={account.name}
+      eyebrow={account.type === "commercial" ? "Business" : "Household"}
+      back="#/customers"
+      actions={
+        <>
+          <Button className="h-11" asChild>
+            <a href={`#/ask/account/${id}`} data-testid="ask-account">Ask</a>
+          </Button>
+          <Button variant="outline" className="h-11" asChild>
+            <a href={`#/account/${id}/edit`}>Edit</a>
+          </Button>
+        </>
+      }
+    >
+      {account.tags.length > 0 && <p className="text-sm text-muted-foreground">{account.tags.join(" · ")}</p>}
+      <p className="text-sm">{formatAddress(account.billingAddress)}</p>
+      {account.notes ? <p className="text-sm text-muted-foreground">{account.notes}</p> : null}
 
-        <div className="section-head">
-          <h2>Contacts</h2>
-          <a className="text-link" href={`#/contact/new/${id}`}>
-            Add
-          </a>
-        </div>
-        <ul className="job-list">
-          {contacts.map((contact) => {
-            const phone = contact.phones[0]?.number;
-            return (
-              <li key={contact.id} className="card">
-                <strong>
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-medium">Contacts</h2>
+        <Button variant="ghost" className="h-11" asChild>
+          <a href={`#/contact/new/${id}`}>Add</a>
+        </Button>
+      </div>
+      <ul className="space-y-2">
+        {contacts.map((contact) => {
+          const phone = contact.phones[0]?.number;
+          return (
+            <li key={contact.id}>
+              <Card className="gap-2 p-4">
+                <p className="font-medium">
                   {contact.name}
                   {contact.primary ? " · Primary" : ""}
-                </strong>
-                <span className="job-meta">{contactRoleLabel(contact.role)}</span>
-                {phone && <span>{phone}</span>}
-                {contact.email && <span>{contact.email}</span>}
-                {contact.notes && <p className="help">{contact.notes}</p>}
-                <div className="row-actions">
-                  {phone && (
-                    <a className="btn-ghost slim center" href={telHref(phone)}>
-                      Call
-                    </a>
-                  )}
-                  {phone && (
-                    <a className="btn-ghost slim center" href={smsHref(phone)}>
-                      Text
-                    </a>
-                  )}
-                  {contact.email && (
-                    <a className="btn-ghost slim center" href={`mailto:${contact.email}`}>
-                      Email
-                    </a>
-                  )}
-                  <a className="btn-ghost slim center" href={`#/contact/${contact.id}/edit`}>
-                    Edit
-                  </a>
+                </p>
+                <p className="text-sm text-muted-foreground">{contactRoleLabel(contact.role)}</p>
+                {phone ? <p className="text-sm">{phone}</p> : null}
+                {contact.email ? <p className="text-sm text-muted-foreground">{contact.email}</p> : null}
+                {contact.notes ? <p className="text-sm text-muted-foreground">{contact.notes}</p> : null}
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {phone ? (
+                    <Button variant="outline" className="h-11" asChild>
+                      <a href={telHref(phone)}>Call</a>
+                    </Button>
+                  ) : null}
+                  {phone ? (
+                    <Button variant="outline" className="h-11" asChild>
+                      <a href={smsHref(phone)}>Text</a>
+                    </Button>
+                  ) : null}
+                  {contact.email ? (
+                    <Button variant="outline" className="h-11" asChild>
+                      <a href={`mailto:${contact.email}`}>Email</a>
+                    </Button>
+                  ) : null}
+                  <Button variant="outline" className="h-11" asChild>
+                    <a href={`#/contact/${contact.id}/edit`}>Edit</a>
+                  </Button>
                 </div>
-              </li>
-            );
-          })}
-        </ul>
-
-        <div className="section-head">
-          <h2>Properties</h2>
-          <a className="text-link" href={`#/property/new/${id}`}>
-            Add
-          </a>
-        </div>
-        <ul className="job-list">
-          {properties.map((property) => (
-            <li key={property.id}>
-              <a href={`#/property/${property.id}`} data-testid={`property-${property.id}`}>
-                <span className="job-title">{property.name}</span>
-                <span className="job-meta">{formatAddress(property.address)}</span>
-              </a>
+              </Card>
             </li>
-          ))}
-        </ul>
+          );
+        })}
+      </ul>
 
-        <div className="section-head">
-          <h2>Jobs</h2>
-          <a className="text-link" href={`#/work/new/${id}`}>
-            Add
-          </a>
-        </div>
-        <ul className="job-list">
-          {jobs.map((job) => (
-            <li key={job.id}>
-              <a href={`#/work/${job.id}`} data-testid={`work-${job.id}`}>
-                <span className="job-title">{job.problem || jobTypeLabel(job.type)}</span>
-                <span className="job-meta">
-                  {jobTypeLabel(job.type)} · {jobStatusLabel(job.status)}
-                </span>
-              </a>
-            </li>
-          ))}
-          {jobs.length === 0 && <li className="empty-copy">No jobs yet.</li>}
-        </ul>
-        <RecordActivity entityType="account" entityId={id} />
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-medium">Properties</h2>
+        <Button variant="ghost" className="h-11" asChild>
+          <a href={`#/property/new/${id}`}>Add</a>
+        </Button>
       </div>
-    </section>
-  );
-}
+      <ul className="space-y-2">
+        {properties.map((property) => (
+          <li key={property.id}>
+            <a href={`#/property/${property.id}`} data-testid={`property-${property.id}`} className="block rounded-xl border bg-card p-4 text-card-foreground">
+              <span className="block font-medium">{property.name}</span>
+              <span className="text-sm text-muted-foreground">{formatAddress(property.address)}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
 
-function Missing() {
-  return (
-    <section className="screen">
-      <a className="text-link" href="#/customers">
-        Customers
-      </a>
-      <h1>That customer isn't on this phone</h1>
-    </section>
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-medium">Jobs</h2>
+        <Button variant="ghost" className="h-11" asChild>
+          <a href={`#/work/new/${id}`}>Add</a>
+        </Button>
+      </div>
+      <ul className="space-y-2">
+        {jobs.map((job) => (
+          <li key={job.id}>
+            <a href={`#/work/${job.id}`} data-testid={`work-${job.id}`} className="block rounded-xl border bg-card p-4 text-card-foreground">
+              <span className="block font-medium">{job.problem || jobTypeLabel(job.type)}</span>
+              <span className="text-sm text-muted-foreground">
+                {jobTypeLabel(job.type)} · {jobStatusLabel(job.status)}
+              </span>
+            </a>
+          </li>
+        ))}
+        {jobs.length === 0 && <li className="text-sm text-muted-foreground">No jobs yet.</li>}
+      </ul>
+      <RecordActivity entityType="account" entityId={id} />
+    </Screen>
   );
 }

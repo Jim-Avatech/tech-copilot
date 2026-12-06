@@ -1,12 +1,9 @@
 import { createRoot } from "react-dom/client";
+import { ThemeProvider } from "next-themes";
 import { App } from "./App";
 import { SessionProvider } from "./session/Session";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./index.css";
-import "./app.css";
-import { applyStoredTheme } from "./theme";
-
-applyStoredTheme();
 
 if (new URLSearchParams(window.location.search).get("fast") === "1") {
   try {
@@ -20,7 +17,9 @@ const root = document.getElementById("root");
 if (!root) throw new Error("Missing root");
 
 createRoot(root).render(
-  <SessionProvider>
-    <App />
-  </SessionProvider>,
+  <ThemeProvider attribute="class" defaultTheme="system" enableSystem storageKey="techcopilot.theme">
+    <SessionProvider>
+      <App />
+    </SessionProvider>
+  </ThemeProvider>,
 );

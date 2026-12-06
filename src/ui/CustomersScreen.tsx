@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { searchRecords } from "../crm/book";
 import { formatAddress } from "../crm/labels";
+import { searchRecords } from "../crm/book";
 import { useSession } from "../session/Session";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export function CustomersScreen() {
   const { db } = useSession();
@@ -12,42 +14,34 @@ export function CustomersScreen() {
     : [...db.accounts].sort((a, b) => a.name.localeCompare(b.name));
 
   return (
-    <section className="screen job-screen">
-      <header className="topbar">
+    <div className="mx-auto w-full max-w-2xl space-y-4">
+      <header className="flex items-center justify-between gap-3">
         <div>
-          <p className="eyebrow">Who pays</p>
-          <h1>Customers</h1>
+          <p className="text-xs font-medium text-muted-foreground">Who pays</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Customers</h1>
         </div>
-        <a className="text-link" href="#/account-new">
-          New
-        </a>
+        <Button className="h-11" asChild>
+          <a href="#/account-new">New</a>
+        </Button>
       </header>
-      <div className="log-scroll home-body">
-        <input
-          className="search"
-          data-testid="customer-search"
-          value={query}
-          placeholder="Name, phone, or address"
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        <ul className="job-list" data-testid="customer-list">
-          {accounts.map((account) => {
-            const property = db.properties.find((item) => item.accountId === account.id);
-            return (
-              <li key={account.id}>
-                <a href={`#/account/${account.id}`} data-testid={`account-link-${account.id}`}>
-                  <span className="job-title">{account.name}</span>
-                  <span className="job-meta">
-                    {account.type === "commercial" ? "Business" : "Household"}
-                    {property ? ` · ${formatAddress(property.address)}` : ""}
-                  </span>
-                </a>
-              </li>
-            );
-          })}
-        </ul>
-        {accounts.length === 0 && <p className="empty-copy">No customers match.</p>}
-      </div>
-    </section>
+      <Input className="h-11" data-testid="customer-search" value={query} placeholder="Name, phone, or address" onChange={(event) => setQuery(event.target.value)} />
+      <ul className="space-y-2" data-testid="customer-list">
+        {accounts.map((account) => {
+          const property = db.properties.find((item) => item.accountId === account.id);
+          return (
+            <li key={account.id}>
+              <a href={`#/account/${account.id}`} data-testid={`account-link-${account.id}`} className="block min-h-11 rounded-xl border bg-card p-4 text-card-foreground">
+                <span className="block font-medium">{account.name}</span>
+                <span className="text-sm text-muted-foreground">
+                  {account.type === "commercial" ? "Business" : "Household"}
+                  {property ? ` · ${formatAddress(property.address)}` : ""}
+                </span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+      {accounts.length === 0 && <p className="text-sm text-muted-foreground">No customers match.</p>}
+    </div>
   );
 }

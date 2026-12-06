@@ -1,8 +1,13 @@
 import { useRef, useState } from "react";
+import { toast } from "sonner";
 import { clearApiKey, getApiKey, setApiKey } from "../model/storage";
 import { useSession } from "../session/Session";
-import { BackIcon } from "./icons";
 import { downloadJson } from "./share";
+import { Screen } from "./page";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card } from "@/components/ui/card";
 
 export function SettingsScreen() {
   const { exportAll, importAll, resetDemo } = useSession();
@@ -10,160 +15,145 @@ export function SettingsScreen() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [draft, setDraft] = useState("");
   const [saved, setSaved] = useState(() => Boolean(getApiKey()));
-  const [message, setMessage] = useState<string | null>(null);
   const host = window as Window & { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
   const speech = Boolean(host.SpeechRecognition || host.webkitSpeechRecognition);
   const tts = typeof window !== "undefined" && "speechSynthesis" in window;
   const wake = typeof navigator !== "undefined" && "wakeLock" in navigator;
 
   return (
-    <section className="screen">
-      <header className="topbar">
-        <a className="icon-btn" href="#/" aria-label="Back">
-          <BackIcon />
-        </a>
-        <div>
-          <p className="eyebrow">On this phone</p>
-          <h1>Settings</h1>
-        </div>
-      </header>
-      <div className="stack">
-        <section className="card">
-          <h2>Gemini key</h2>
-          <p className="help">
-            The key stays in this browser’s local storage. It is not built into the app.
-          </p>
-          <p className="help">
-            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
-              Get a free key in Google AI Studio
-            </a>
-          </p>
-          <p className="help warn">Free-tier requests may be used by Google to improve their products. Test on non-customer jobs.</p>
-          {saved && <p className="saved-key">A key is saved on this device.</p>}
-          <label className="field" htmlFor="gemini-key">
-            {saved ? "Replace key" : "Paste key"}
-          </label>
-          <input
-            id="gemini-key"
-            data-testid="api-key-input"
-            type="password"
-            autoComplete="off"
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-            value={draft}
-            placeholder="Paste key"
-            onChange={(event) => setDraft(event.target.value)}
-          />
-          <div className="row-actions">
-            <button
-              type="button"
-              className="btn-primary slim"
-              onClick={() => {
-                try {
-                  setApiKey(draft);
-                  setSaved(Boolean(draft.trim()) || Boolean(getApiKey()));
-                  if (!draft.trim()) setSaved(false);
-                  setDraft("");
-                  setMessage(draft.trim() ? "Key saved on this device." : "Key removed.");
-                  if (!draft.trim()) clearApiKey();
-                } catch {
-                  setMessage("Couldn't save on this device.");
-                }
-              }}
-            >
+    <Screen title="Settings" eyebrow="On this phone" back="#/" testId="settings-screen">
+      <Card className="gap-3 p-4">
+        <h2 className="text-base font-medium">Gemini key</h2>
+        <p className="text-sm text-muted-foreground">The key stays in this browser. It is not built into the app.</p>
+        <p className="text-sm">
+          <a className="font-medium text-foreground underline-offset-4 hover:underline" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
+            Get a free key in Google AI Studio
+          </a>
+        </p>
+        <p className="text-sm text-muted-foreground">Free-tier requests may be used by Google to improve their products. Test on non-customer jobs.</p>
+        {saved ? <p className="text-sm font-medium">A key is saved on this device.</p> : null}
+        <form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            try {
+              setApiKey(draft);
+              const next = Boolean(draft.trim());
+              setSaved(next);
+              setDraft("");
+              toast(next ? "Key saved on this device." : "Key removed.");
+            } catch {
+              toast.error("Couldn't save on this device.");
+            }
+          }}
+        >
+          <div className="space-y-2">
+            <Label htmlFor="gemini-key">{saved ? "Replace key" : "Paste key"}</Label>
+            <Input
+              id="gemini-key"
+              className="h-11"
+              data-testid="api-key-input"
+              type="password"
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              value={draft}
+              placeholder="Paste key"
+              onChange={(event) => setDraft(event.target.value)}
+            />
+          </div>
+          <div className={saved ? "grid grid-cols-2 gap-2" : "space-y-2"}>
+            <Button type="submit" className="h-11 w-full" data-testid="save-key">
               Save key
-            </button>
-            {saved && (
-              <button
+            </Button>
+            {saved ? (
+              <Button
                 type="button"
-                className="btn-ghost slim"
+                variant="outline"
+                className="h-11"
                 onClick={() => {
                   clearApiKey();
                   setSaved(false);
                   setDraft("");
-                  setMessage("Key removed from this device.");
+                  toast("Key removed from this device.");
                 }}
               >
                 Remove
-              </button>
-            )}
+              </Button>
+            ) : null}
           </div>
-          {message && <p className="help">{message}</p>}
-        </section>
+        </form>
+      </Card>
 
-        <section className="card">
-          <h2>Book on this phone</h2>
-          <p className="help">Customers, properties, jobs, and copilot logs stay in this browser. Reset only replaces the built-in demo customers.</p>
-          <button
-            type="button"
-            className="btn-ghost slim"
-            data-testid="export-data"
-            onClick={() => downloadJson(`tech-copilot-book.json`, JSON.parse(exportAll()) as unknown)}
-          >
-            Export all data
-          </button>
-          <button type="button" className="btn-ghost slim" onClick={() => fileRef.current?.click()}>
-            Import JSON
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="application/json"
-            hidden
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (!file) return;
-              void file.text().then((text) => {
-                try {
-                  const error = importAll(JSON.parse(text));
-                  setMessage(error ?? "Book replaced from the file.");
-                } catch {
-                  setMessage("That file isn't JSON.");
-                }
-              });
-            }}
-          />
-          <button
-            type="button"
-            className="btn-ghost slim"
-            data-testid="reset-demo"
-            onClick={() => {
-              if (!confirmReset) {
-                setConfirmReset(true);
-                return;
+      <Card className="gap-3 p-4">
+        <h2 className="text-base font-medium">Book on this phone</h2>
+        <p className="text-sm text-muted-foreground">Reset only replaces the built-in demo customers. Jobs you created stay.</p>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11"
+          data-testid="export-data"
+          onClick={() => {
+            downloadJson("tech-copilot-book.json", JSON.parse(exportAll()) as unknown);
+            toast("Export downloaded.");
+          }}
+        >
+          Export all data
+        </Button>
+        <Button type="button" variant="outline" className="h-11" onClick={() => fileRef.current?.click()}>
+          Import JSON
+        </Button>
+        <input
+          ref={fileRef}
+          data-testid="import-file"
+          type="file"
+          accept="application/json"
+          className="sr-only"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            void file.text().then((text) => {
+              try {
+                const error = importAll(JSON.parse(text));
+                toast(error ?? "Book replaced from the file.");
+              } catch {
+                toast.error("That file isn't JSON.");
               }
-              resetDemo();
-              setConfirmReset(false);
-              setMessage("Demo customers restored. Jobs you created are still here.");
-            }}
-          >
-            {confirmReset ? "Confirm reset demo data" : "Reset demo data"}
-          </button>
-        </section>
+            });
+          }}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11"
+          data-testid="reset-demo"
+          onClick={() => {
+            if (!confirmReset) {
+              setConfirmReset(true);
+              return;
+            }
+            resetDemo();
+            setConfirmReset(false);
+            toast("Demo customers restored.");
+          }}
+        >
+          {confirmReset ? "Confirm reset demo data" : "Reset demo data"}
+        </Button>
+      </Card>
 
-        <section className="card">
-          <h2>This browser</h2>
-          <ul className="status-list">
-            <li>
-              <span>Speech recognition</span>
-              <strong>{speech ? "Available" : "Not supported"}</strong>
-            </li>
-            <li>
-              <span>Spoken answers</span>
-              <strong>{tts ? "Available" : "Not supported"}</strong>
-            </li>
-            <li>
-              <span>Keep screen awake</span>
-              <strong>{wake ? "Available" : "Not supported"}</strong>
-            </li>
-          </ul>
-          <p className="help">
-            iPhone Safari often stops the mic after a pause or after the app talks. Tap the mic to start it again. Silent mode
-            also mutes spoken answers — the text stays on screen.
-          </p>
-        </section>
-      </div>
-    </section>
+      <Button variant="outline" className="h-11 w-full" asChild>
+        <a href="#/history">Job history</a>
+      </Button>
+
+      <Card className="gap-2 p-4">
+        <h2 className="text-base font-medium">This browser</h2>
+        <ul className="divide-y text-sm">
+          <li className="flex justify-between py-2"><span className="text-muted-foreground">Speech recognition</span><span>{speech ? "Available" : "Not supported"}</span></li>
+          <li className="flex justify-between py-2"><span className="text-muted-foreground">Spoken answers</span><span>{tts ? "Available" : "Not supported"}</span></li>
+          <li className="flex justify-between py-2"><span className="text-muted-foreground">Keep screen awake</span><span>{wake ? "Available" : "Not supported"}</span></li>
+        </ul>
+        <p className="text-sm text-muted-foreground">iPhone Safari often stops the mic after a pause or after the app talks. Tap the mic to start it again. The text answer stays on screen.</p>
+      </Card>
+    </Screen>
   );
 }

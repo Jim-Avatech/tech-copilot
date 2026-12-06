@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Activity, Calendar, Moon, Search, Sun, Users } from "lucide-react";
+import { Activity, Calendar, Moon, Search, Sparkles, Sun, Users } from "lucide-react";
 import { useSession } from "./session/Session";
 import { AccountScreen } from "./ui/AccountScreen";
 import { ActivityScreen } from "./ui/ActivityScreen";
@@ -16,7 +16,8 @@ import { TodayScreen } from "./ui/TodayScreen";
 import { Button } from "@/components/ui/button";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { setTheme, themeMode, type ThemeMode } from "./theme";
+import { useTheme } from "next-themes";
+import { Toaster } from "@/components/ui/sonner";
 
 type Route =
   | { name: "today" }
@@ -88,7 +89,7 @@ function Shell() {
   const { jobs, db, ready } = useSession();
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   const [palette, setPalette] = useState(false);
-  const [theme, setThemeState] = useState<ThemeMode>(() => themeMode());
+  const { theme, setTheme } = useTheme();
   useEffect(() => {
     const onHash = () => setRoute(parseHash(window.location.hash));
     window.addEventListener("hashchange", onHash);
@@ -109,10 +110,7 @@ function Shell() {
   }
 
   const cycleTheme = () => {
-    const order: ThemeMode[] = ["system", "light", "dark"];
-    const next = order[(order.indexOf(theme) + 1) % order.length] ?? "system";
-    setTheme(next);
-    setThemeState(next);
+    setTheme(document.documentElement.classList.contains("dark") ? "light" : "dark");
   };
 
   let body: ReactNode = <TodayScreen />;
@@ -155,46 +153,55 @@ function Shell() {
     }
   }
 
+  const askId = db.accounts.some((account) => account.id === "seed-acct-vasquez") ? "seed-acct-vasquez" : db.accounts[0]?.id;
+  const askHref = askId ? `#/ask/account/${askId}` : "#/customers";
   const nav = [
     { href: "#/", label: "Today", icon: Calendar, current: route.name === "today" },
     { href: "#/customers", label: "Customers", icon: Users, current: route.name === "customers" || route.name === "account" },
     { href: "#/schedule", label: "Schedule", icon: Calendar, current: route.name === "schedule" },
     { href: "#/activity", label: "Activity", icon: Activity, current: route.name === "activity" },
   ];
+  const openRecord = (hash: string) => {
+    window.location.hash = hash;
+    setPalette(false);
+  };
 
   return (
     <TooltipProvider>
-      <div className="mx-auto flex min-h-dvh max-w-6xl bg-background text-foreground lg:max-w-none">
+      <div className="mx-auto flex h-dvh max-w-6xl overflow-hidden bg-background text-foreground lg:max-w-none">
         <aside data-testid="sidebar" className="hidden w-60 shrink-0 flex-col border-r bg-sidebar p-4 lg:flex">
           <p className="px-2 text-sm font-semibold tracking-tight">Tech Copilot</p>
           <p className="px-2 pb-4 text-xs text-muted-foreground">Field book</p>
           <nav className="flex flex-col gap-1">
             {nav.map((item) => (
-              <a key={item.href} href={item.href} className={`rounded-lg px-3 py-2 text-sm ${item.current ? "bg-sidebar-accent font-medium" : "text-muted-foreground"}`}>
+              <a key={item.href} href={item.href} className={`flex min-h-11 items-center rounded-lg px-3 text-sm ${item.current ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground" : "text-muted-foreground"}`}>
                 {item.label}
               </a>
             ))}
-            <a href="#/ask/account/seed-acct-vasquez" className="rounded-lg px-3 py-2 text-sm text-muted-foreground">Ask</a>
+            <a href={askHref} className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted-foreground">Ask</a>
           </nav>
         </aside>
-        <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
-          <div className="flex items-center justify-end gap-2 border-b px-3 py-2 lg:px-6">
-            <Button type="button" variant="outline" size="sm" onClick={() => setPalette(true)} aria-label="Search">
+        <div className="flex h-full min-w-0 flex-1 flex-col pt-[env(safe-area-inset-top)]">
+          <div className="flex items-center gap-2 border-b px-3 py-2 lg:px-6">
+            <Button type="button" variant="outline" className="h-11 min-w-0 flex-1 justify-start px-3 font-normal text-muted-foreground" onClick={() => setPalette(true)} aria-label="Search">
               <Search className="size-4" /> Search
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={cycleTheme} aria-label="Toggle theme">
-              {theme === "dark" ? <Moon className="size-4" /> : <Sun className="size-4" />}
+            <Button type="button" variant="outline" size="icon" className="size-11" data-testid="theme-toggle" onClick={cycleTheme} aria-label="Toggle theme">
+              {theme === "dark" ? <Moon /> : <Sun />}
             </Button>
           </div>
-          <div className="flex min-h-0 flex-1 flex-col pb-16 lg:pb-0">{ready || route.name === "settings" ? body : <p className="p-6 text-sm text-muted-foreground">Opening the book…</p>}</div>
-          <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Primary">
+          <div className={`min-h-0 flex-1 ${route.name === "job" || route.name === "ask-account" ? "flex flex-col overflow-hidden" : "overflow-y-auto px-4 py-4"}`}>
+            {ready || route.name === "settings" ? body : <p className="text-sm text-muted-foreground">Opening the book…</p>}
+          </div>
+          <nav className="grid grid-cols-5 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label="Primary">
             {nav.map((item) => (
               <a key={item.href} href={item.href} className={`flex min-h-14 flex-col items-center justify-center text-[11px] ${item.current ? "text-primary" : "text-muted-foreground"}`}>
                 <item.icon className="mb-0.5 size-4" />
                 {item.label}
               </a>
             ))}
-            <a href="#/ask/account/seed-acct-vasquez" className="flex min-h-14 flex-col items-center justify-center text-[11px] text-muted-foreground">
+            <a href={askHref} className={`flex min-h-14 flex-col items-center justify-center text-[11px] ${route.name === "ask-account" ? "text-primary" : "text-muted-foreground"}`}>
+              <Sparkles className="mb-0.5 size-4" />
               Ask
             </a>
           </nav>
@@ -205,14 +212,22 @@ function Shell() {
         <CommandList>
           <CommandEmpty>No matches.</CommandEmpty>
           <CommandGroup heading="Customers">
-            {db.accounts.slice(0, 8).map((account) => (
-              <CommandItem key={account.id} onSelect={() => { window.location.hash = `#/account/${account.id}`; setPalette(false); }}>
+            {db.accounts.map((account) => (
+              <CommandItem key={account.id} value={`${account.name} customer`} onSelect={() => openRecord(`#/account/${account.id}`)}>
                 {account.name}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+          <CommandGroup heading="Jobs">
+            {db.jobs.map((job) => (
+              <CommandItem key={job.id} value={`${job.problem} ${db.accounts.find((account) => account.id === job.accountId)?.name ?? ""} job`} onSelect={() => openRecord(job.status === "in_progress" ? `#/job/${job.id}` : `#/work/${job.id}`)}>
+                {job.problem || "Job"}
               </CommandItem>
             ))}
           </CommandGroup>
         </CommandList>
       </CommandDialog>
+      <Toaster />
     </TooltipProvider>
   );
 }

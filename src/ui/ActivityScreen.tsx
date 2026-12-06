@@ -24,24 +24,24 @@ export function ActivityList({ events, testId }: { events: DomainEvent[]; testId
 
   return (
     <div data-testid={testId} className="space-y-3">
-      <div className="flex gap-2 overflow-x-auto">
+      <div className="grid grid-cols-4 gap-2">
         {(["all", "user", "agent", "system"] as const).map((item) => (
-          <Button key={item} type="button" size="sm" variant={actor === item ? "default" : "outline"} onClick={() => setActor(item)}>
+          <Button key={item} type="button" className="h-11 px-2" variant={actor === item ? "default" : "outline"} onClick={() => setActor(item)}>
             {item === "all" ? "All" : item === "user" ? "People" : item === "agent" ? "Agent" : "System"}
           </Button>
         ))}
-        <select className="h-8 rounded-lg border bg-background px-2 text-sm" value={kind} aria-label="Event type" onChange={(event) => setKind(event.target.value)}>
-          {types.map((item) => (
-            <option key={item} value={item}>{item === "all" ? "All types" : item}</option>
-          ))}
-        </select>
       </div>
+      <select className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground" value={kind} aria-label="Event type" onChange={(event) => setKind(event.target.value)}>
+        {types.map((item) => (
+          <option key={item} value={item}>{item === "all" ? "All types" : item}</option>
+        ))}
+      </select>
       {shown.length === 0 && <p className="text-sm text-muted-foreground">Nothing in this view yet.</p>}
       <ol className="space-y-2">
         {shown.map((event) => (
           <li key={event.id}>
             <Card className="p-3">
-              <button type="button" className="flex w-full items-start gap-3 text-left" onClick={() => setOpen(open === event.id ? null : event.id)}>
+              <button type="button" className="flex min-h-11 w-full items-start gap-3 text-left" onClick={() => setOpen(open === event.id ? null : event.id)}>
                 <Avatar type={event.actorType} />
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm leading-snug">{event.summary}</span>
@@ -66,14 +66,12 @@ export function ActivityScreen() {
   const { db } = useSession();
   const events = [...(db.events ?? [])].sort((a, b) => b.at.localeCompare(a.at));
   return (
-    <section className="flex min-h-0 flex-1 flex-col">
-      <header className="px-4 py-4">
-        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Everything logged</p>
+    <section className="mx-auto w-full max-w-2xl space-y-4">
+      <header>
+        <p className="text-xs font-medium text-muted-foreground">Everything logged</p>
         <h1 className="text-2xl font-semibold tracking-tight">Activity</h1>
       </header>
-      <div className="flex-1 overflow-y-auto px-4 pb-4">
-        <ActivityList events={events} testId="activity-feed" />
-      </div>
+      <ActivityList events={events} testId="activity-feed" />
     </section>
   );
 }
