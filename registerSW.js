@@ -1,0 +1,1 @@
+if('serviceWorker' in navigator) {window.addEventListener('load', () => {navigator.serviceWorker.register('/tech-copilot/sw.js', { scope: '/tech-copilot/' })})}
