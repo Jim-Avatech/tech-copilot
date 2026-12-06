@@ -1,0 +1,254 @@
+import { useEffect, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import { Check, Mic, X } from "lucide-react";
+import { DEMO_BEATS, isFastPace } from "../logic/demo";
+import { formatMeasurementValue, jobTypeLabel, measurementHint } from "../logic/format";
+import { jobTimeline } from "../model/job";
+import type { Job } from "../model/types";
+import { isUndone } from "../crm/events";
+import { useSession } from "../session/Session";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+
+function useReveal(text: string, active: boolean) {
+  const [count, setCount] = useState(active ? 0 : text.length);
+  useEffect(() => {
+    if (!active) {
+      setCount(text.length);
+      return;
+    }
+    setCount(0);
+    let shown = 0;
+    const step = isFastPace() ? 28 : 4;
+    const timer = window.setInterval(() => {
+      shown += step;
+      setCount(shown);
+      if (shown >= text.length) window.clearInterval(timer);
+    }, isFastPace() ? 16 : 28);
+    return () => window.clearInterval(timer);
+  }, [text, active]);
+  return text.slice(0, Math.min(count, text.length));
+}
+
+export function ChatScreen({ job, contextLabel, contextHref }: { job: Job | null; contextLabel: string; contextHref?: string }) {
+  const { db, phase, toggleMic, submitText, endJob, useDemoPlate, confirmPlate, undo, startAppointment } = useSession();
+  const [draft, setDraft] = useState("");
+  const [contextOn, setContextOn] = useState(true);
+  const [plateOpen, setPlateOpen] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+  const live = job && phase?.jobId === job.id ? phase : null;
+  const timeline = job ? jobTimeline(job) : [];
+  const lastAnswer = job?.qa.at(-1)?.answer ?? "";
+  const revealed = useReveal(lastAnswer, Boolean(lastAnswer) && live?.mode === "speaking");
+  const shownAnswer = live?.mode === "speaking" ? revealed : lastAnswer;
+  const saves = (db.events ?? []).filter((event) => event.type === "equipment.saved" && event.jobId === job?.id && !isUndone(db, event.id));
+  const pendingSave = Boolean(job?.equipment && job.card && saves.length === 0);
+  const demoAppt = job
+    ? null
+    : db.appointments.find((appointment) => {
+        const related = db.jobs.find((item) => item.id === appointment.jobId);
+        return related?.demo && appointment.status !== "done" && appointment.status !== "canceled" && contextLabel.includes(db.accounts.find((account) => account.id === related.accountId)?.name ?? "___");
+      });
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [timeline.length, shownAnswer, plateOpen, saves.length]);
+
+  const mode = live?.mode ?? "mic-off";
+  const status = mode === "thinking" ? "Thinking" : mode === "speaking" ? "Speaking" : mode === "listening" ? "Listening" : "Mic off";
+
+  return (
+    <section
+      className="flex min-h-0 flex-1 flex-col"
+      data-testid="demo-progress"
+      data-state={job?.demo ? (job.demoBeat >= DEMO_BEATS.length ? "done" : "playing") : job ? "live" : "idle"}
+    >
+      <div className="flex items-center gap-2 border-b px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Copilot</p>
+          <h1 className="truncate text-lg font-semibold tracking-tight">{job?.problem || "Ask Tech Copilot"}</h1>
+        </div>
+        {job && (
+          <Button type="button" variant="outline" data-testid="end-job" onClick={() => setConfirmEnd(true)}>
+            End
+          </Button>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2 px-4 py-2">
+        <p className="text-sm text-muted-foreground" data-testid="listening-status" role="status">
+          <span className={`mr-2 inline-block size-2 rounded-full ${mode === "listening" ? "bg-emerald-500" : mode === "speaking" ? "bg-primary" : "bg-muted-foreground"}`} />
+          {job ? status : "Ready"}
+          {live?.partial ? <span className="ml-2 italic">{live.partial}</span> : null}
+        </p>
+        {contextOn && (
+          <Badge variant="secondary" data-testid="context-chip" className="max-w-[60%] truncate">
+            {contextHref ? <a href={contextHref}>{contextLabel}</a> : contextLabel}
+            <button type="button" className="ml-1" aria-label="Remove context" data-testid="remove-context" onClick={() => setContextOn(false)}>
+              <X className="size-3" />
+            </button>
+          </Badge>
+        )}
+      </div>
+
+      <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
+        {!job && (
+          <Card className="p-4">
+            <p className="text-sm text-muted-foreground">I can use the record you opened. Nothing is changed until you confirm it.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {demoAppt && (
+                <Button type="button" data-testid="start-demo-chat" onClick={() => startAppointment(demoAppt.id)}>
+                  Start no-heat demo
+                </Button>
+              )}
+              <Button type="button" variant="outline" onClick={() => submitText("What's the next step?")}>
+                What's the next step?
+              </Button>
+            </div>
+          </Card>
+        )}
+
+        <ul className="space-y-2" data-testid="job-log">
+          {timeline.map((item) => {
+            if (item.type === "measurement") {
+              const hint = measurementHint(item.measurement);
+              return (
+                <li key={item.order}>
+                  <Card className="px-3 py-2">
+                    <p className="text-xs text-muted-foreground">{item.measurement.label}</p>
+                    <p className="font-mono text-lg">
+                      {formatMeasurementValue(item.measurement)}
+                      {hint && <Badge className="ml-2" variant="secondary">{hint} · typical</Badge>}
+                      {item.measurement.derived && <Badge className="ml-2" variant="outline">Calculated</Badge>}
+                    </p>
+                  </Card>
+                </li>
+              );
+            }
+            if (item.type === "answer") return null;
+            const text = item.type === "finding" || item.type === "part" || item.type === "action" ? item.text : "";
+            if (!text) return null;
+            return (
+              <li key={`${item.type}-${item.order}`} className="text-sm text-muted-foreground">
+                {text}
+              </li>
+            );
+          })}
+        </ul>
+
+        {job?.transcript.filter((segment) => segment.speaker === "tech").slice(-4).map((segment) => (
+          <div key={segment.id} className="ml-8 rounded-2xl bg-muted px-3 py-2 text-sm">
+            {segment.text}
+          </div>
+        ))}
+
+        {shownAnswer && (
+          <Card className="p-4" data-testid="agent-answer">
+            <p className="mb-1 text-xs font-medium text-muted-foreground">Tech Copilot · {job?.qa.at(-1)?.source === "gemini" ? "Gemini" : "Field guide"}</p>
+            <div className="prose prose-sm max-w-none text-sm leading-relaxed dark:prose-invert">
+              <ReactMarkdown>{shownAnswer}</ReactMarkdown>
+            </div>
+          </Card>
+        )}
+
+        {job?.card && (
+          <Card className="p-4" data-testid="nameplate-card">
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{job.demo ? "Sample plate" : "From the photo"}</p>
+            <h2 className="mt-1 text-xl font-semibold tracking-tight">{job.card.headline}</h2>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {job.card.specs.map((spec) => (
+                <div key={spec.label} className="rounded-lg bg-muted/60 p-2">
+                  <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                    {spec.label}
+                    {spec.guessed ? <Badge className="ml-1" variant="secondary">Interpreted</Badge> : null}
+                  </p>
+                  <p className="font-mono text-sm">{spec.value}</p>
+                </div>
+              ))}
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">{job.card.disclaimer}</p>
+          </Card>
+        )}
+
+        {pendingSave && (
+          <Card className="flex items-center justify-between gap-3 p-3" data-testid="agent-action">
+            <p className="text-sm">Save this plate to the property?</p>
+            <Button type="button" data-testid="confirm-save" onClick={() => job && confirmPlate(job.id)}>
+              <Check className="size-4" /> Confirm
+            </Button>
+          </Card>
+        )}
+        {saves.map((event) => (
+          <Card key={event.id} className="flex items-center justify-between gap-3 p-3" data-testid="agent-action">
+            <p className="text-sm">{event.summary}</p>
+            <Button type="button" variant="outline" data-testid="undo-save" onClick={() => undo(event.id)}>
+              Undo
+            </Button>
+          </Card>
+        ))}
+        <div ref={endRef} />
+      </div>
+
+      <form
+        className="flex items-center gap-2 border-t p-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const text = draft.trim();
+          if (!text || !job) return;
+          submitText(text);
+          setDraft("");
+        }}
+      >
+        <Button type="button" size="icon" variant={live?.micOn ? "default" : "outline"} className="size-11" data-testid="mic-toggle" aria-pressed={Boolean(live?.micOn)} aria-label={live?.micOn ? "Turn microphone off" : "Turn microphone on"} onClick={toggleMic}>
+          <Mic />
+        </Button>
+        <Button type="button" variant="outline" className="h-11" data-testid="capture-nameplate" onClick={() => { if (job?.demo && !job.equipment) useDemoPlate(job.id); setPlateOpen(true); }}>
+          Plate
+        </Button>
+        <Input data-testid="composer" value={draft} placeholder={job ? "Reading, finding, or question" : "Ask about this record"} className="h-11" onChange={(event) => setDraft(event.target.value)} />
+        <Button type="submit" className="h-11" data-testid="composer-send">Send</Button>
+      </form>
+
+      <Sheet open={plateOpen} onOpenChange={setPlateOpen}>
+        <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>Nameplate</SheetTitle>
+          </SheetHeader>
+          {job?.card ? (
+            <div className="px-4 pb-6 text-sm">
+              <p className="font-medium">{job.card.headline}</p>
+              <ul className="mt-3 list-disc space-y-1 pl-4 text-muted-foreground">
+                {job.card.failures.slice(0, 4).map((item) => <li key={item}>{item}</li>)}
+              </ul>
+              <Button type="button" className="mt-4" data-testid="close-nameplate" onClick={() => setPlateOpen(false)}>Back to chat</Button>
+            </div>
+          ) : (
+            <div className="px-4 pb-6">
+              <Button type="button" onClick={() => job && useDemoPlate(job.id)}>Load sample plate</Button>
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={confirmEnd} onOpenChange={setConfirmEnd}>
+        <SheetContent side="bottom">
+          <SheetHeader>
+            <SheetTitle>End this job?</SheetTitle>
+          </SheetHeader>
+          <div className="flex flex-col gap-2 px-4 pb-6">
+            <Button type="button" data-testid="confirm-end" onClick={() => job && endJob(job.id)}>Build summary</Button>
+            <Button type="button" variant="outline" onClick={() => setConfirmEnd(false)}>Keep working</Button>
+          </div>
+        </SheetContent>
+      </Sheet>
+    </section>
+  );
+}
+
+export function contextForJob(job: Job, dbName: string): string {
+  return [dbName, jobTypeLabel(job.type)].filter(Boolean).join(" · ");
+}

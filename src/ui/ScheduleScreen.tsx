@@ -3,7 +3,6 @@ import { addDays, formatDayLabel, formatWindow, localDate } from "../crm/dates";
 import { appointmentStatusLabel, formatAddress } from "../crm/labels";
 import { jobTypeLabel } from "../logic/format";
 import { useSession } from "../session/Session";
-import { BottomNav } from "./nav";
 
 export function ScheduleScreen() {
   const { db } = useSession();
@@ -76,7 +75,6 @@ export function ScheduleScreen() {
         ))}
         {rows.length === 0 && <p className="empty-copy">No visits in this range.</p>}
       </div>
-      <BottomNav current="schedule" />
     </section>
   );
 }

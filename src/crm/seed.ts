@@ -1,5 +1,6 @@
 import { createJob } from "../model/job";
 import type { Job, JobSummary, JobType, Priority } from "../model/types";
+import { seedHistory } from "./events";
 import { addDays, localDate } from "./dates";
 import type { Account, Address, Appointment, Contact, Database, EquipmentEvent, InstalledEquipment, Property } from "./types";
 
@@ -209,7 +210,7 @@ export function seedDatabase(now: Date): Database {
     appointment({ id: "seed-appt-alvarez", at: opened, jobId: "seed-job-alvarez-past", date: ago6, windowStart: "15:00", windowEnd: "16:30", status: "done" }),
   ];
 
-  return {
+  const draft: Database = {
     accounts,
     contacts,
     properties,
@@ -217,6 +218,8 @@ export function seedDatabase(now: Date): Database {
     equipmentEvents,
     jobs,
     appointments,
-    meta: { schemaVersion: 2, seeded: true, migratedV1: false },
+    events: [],
+    meta: { schemaVersion: 3, seeded: true, migratedV1: false },
   };
+  return { ...draft, events: seedHistory(draft) };
 }

@@ -1,16 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Activity, Calendar, Moon, Search, Sun, Users } from "lucide-react";
 import { useSession } from "./session/Session";
 import { AccountScreen } from "./ui/AccountScreen";
+import { ActivityScreen } from "./ui/ActivityScreen";
+import { ChatScreen } from "./ui/ChatScreen";
 import { CustomersScreen } from "./ui/CustomersScreen";
 import { AppointmentForm, AccountForm, ContactForm, JobForm, PropertyForm } from "./ui/forms";
 import { HistoryScreen } from "./ui/HistoryScreen";
 import { JobDetailScreen } from "./ui/JobDetailScreen";
-import { JobScreen } from "./ui/JobScreen";
 import { PropertyScreen } from "./ui/PropertyScreen";
 import { ScheduleScreen } from "./ui/ScheduleScreen";
 import { SettingsScreen } from "./ui/SettingsScreen";
 import { SummaryScreen } from "./ui/SummaryScreen";
 import { TodayScreen } from "./ui/TodayScreen";
+import { Button } from "@/components/ui/button";
+import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { setTheme, themeMode, type ThemeMode } from "./theme";
 
 type Route =
   | { name: "today" }
@@ -31,7 +37,9 @@ type Route =
   | { name: "job-new"; accountId: string }
   | { name: "appointment-new"; jobId: string }
   | { name: "job"; id: string }
-  | { name: "summary"; id: string };
+  | { name: "summary"; id: string }
+  | { name: "activity" }
+  | { name: "ask-account"; id: string };
 
 function parseHash(hash: string): Route {
   const path = (hash.replace(/^#/, "") || "/").split("?")[0] ?? "/";
@@ -54,6 +62,8 @@ function parseHash(hash: string): Route {
   if (head === "work" && id && extra === "edit") return { name: "job-edit", id: decodeURIComponent(id) };
   if (head === "work" && id) return { name: "work", id: decodeURIComponent(id) };
   if (head === "appointment" && id === "new" && extra) return { name: "appointment-new", jobId: decodeURIComponent(extra) };
+  if (head === "activity") return { name: "activity" };
+  if (head === "ask" && id === "account" && extra) return { name: "ask-account", id: decodeURIComponent(extra) };
   if (head === "job" && id) return { name: "job", id: decodeURIComponent(id) };
   if (head === "summary" && id) return { name: "summary", id: decodeURIComponent(id) };
   return { name: "today" };
@@ -77,7 +87,8 @@ function Missing({ label }: { label: string }) {
 function Shell() {
   const { jobs, db, ready } = useSession();
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
-
+  const [palette, setPalette] = useState(false);
+  const [theme, setThemeState] = useState<ThemeMode>(() => themeMode());
   useEffect(() => {
     const onHash = () => setRoute(parseHash(window.location.hash));
     window.addEventListener("hashchange", onHash);
@@ -97,42 +108,113 @@ function Shell() {
     );
   }
 
-  if (route.name === "schedule") return <ScheduleScreen />;
-  if (route.name === "customers") return <CustomersScreen />;
-  if (route.name === "settings") return <SettingsScreen />;
-  if (route.name === "history") return <HistoryScreen />;
-  if (route.name === "account") return <AccountScreen id={route.id} />;
-  if (route.name === "account-new") return <AccountForm back="#/customers" />;
-  if (route.name === "account-edit") {
+  const cycleTheme = () => {
+    const order: ThemeMode[] = ["system", "light", "dark"];
+    const next = order[(order.indexOf(theme) + 1) % order.length] ?? "system";
+    setTheme(next);
+    setThemeState(next);
+  };
+
+  let body: ReactNode = <TodayScreen />;
+  if (route.name === "schedule") body = <ScheduleScreen />;
+  else if (route.name === "customers") body = <CustomersScreen />;
+  else if (route.name === "settings") body = <SettingsScreen />;
+  else if (route.name === "history") body = <HistoryScreen />;
+  else if (route.name === "activity") body = <ActivityScreen />;
+  else if (route.name === "account") body = <AccountScreen id={route.id} />;
+  else if (route.name === "account-new") body = <AccountForm back="#/customers" />;
+  else if (route.name === "account-edit") {
     const account = db.accounts.find((item) => item.id === route.id);
-    return account ? <AccountForm existing={account} back={`#/account/${account.id}`} /> : <Missing label="That customer isn't on this phone" />;
-  }
-  if (route.name === "contact-new") return <ContactForm accountId={route.accountId} />;
-  if (route.name === "contact-edit") {
+    body = account ? <AccountForm existing={account} back={`#/account/${account.id}`} /> : <Missing label="That customer isn't on this phone" />;
+  } else if (route.name === "contact-new") body = <ContactForm accountId={route.accountId} />;
+  else if (route.name === "contact-edit") {
     const contact = db.contacts.find((item) => item.id === route.id);
-    return contact ? <ContactForm accountId={contact.accountId} existing={contact} /> : <Missing label="That contact isn't on this phone" />;
-  }
-  if (route.name === "property") return <PropertyScreen id={route.id} />;
-  if (route.name === "property-new") return <PropertyForm accountId={route.accountId} />;
-  if (route.name === "property-edit") {
+    body = contact ? <ContactForm accountId={contact.accountId} existing={contact} /> : <Missing label="That contact isn't on this phone" />;
+  } else if (route.name === "property") body = <PropertyScreen id={route.id} />;
+  else if (route.name === "property-new") body = <PropertyForm accountId={route.accountId} />;
+  else if (route.name === "property-edit") {
     const property = db.properties.find((item) => item.id === route.id);
-    return property ? <PropertyForm accountId={property.accountId} existing={property} /> : <Missing label="That property isn't on this phone" />;
-  }
-  if (route.name === "job-new") return <JobForm accountId={route.accountId} />;
-  if (route.name === "job-edit") {
+    body = property ? <PropertyForm accountId={property.accountId} existing={property} /> : <Missing label="That property isn't on this phone" />;
+  } else if (route.name === "job-new") body = <JobForm accountId={route.accountId} />;
+  else if (route.name === "job-edit") {
     const job = jobs.find((item) => item.id === route.id);
-    return job?.accountId ? <JobForm accountId={job.accountId} existing={job} /> : <Missing label="That job isn't on this phone" />;
-  }
-  if (route.name === "work") return <JobDetailScreen id={route.id} />;
-  if (route.name === "appointment-new") return <AppointmentForm jobId={route.jobId} />;
-  if (route.name === "job" || route.name === "summary") {
+    body = job?.accountId ? <JobForm accountId={job.accountId} existing={job} /> : <Missing label="That job isn't on this phone" />;
+  } else if (route.name === "work") body = <JobDetailScreen id={route.id} />;
+  else if (route.name === "appointment-new") body = <AppointmentForm jobId={route.jobId} />;
+  else if (route.name === "ask-account") {
+    const account = db.accounts.find((item) => item.id === route.id);
+    body = <ChatScreen job={null} contextLabel={account?.name ?? "Customer"} contextHref={`#/account/${route.id}`} />;
+  } else if (route.name === "job" || route.name === "summary") {
     const job = jobs.find((item) => item.id === route.id);
-    if (!job) return <Missing label="That job isn't on this phone" />;
-    if (route.name === "summary") return <SummaryScreen job={job} />;
-    if (job.status !== "in_progress") return <JobDetailScreen id={job.id} />;
-    return <JobScreen job={job} />;
+    if (!job) body = <Missing label="That job isn't on this phone" />;
+    else if (route.name === "summary") body = <SummaryScreen job={job} />;
+    else if (job.status !== "in_progress") body = <JobDetailScreen id={job.id} />;
+    else {
+      const account = db.accounts.find((item) => item.id === job.accountId);
+      body = <ChatScreen job={job} contextLabel={account ? `${account.name} · ${job.problem}` : job.problem || "This job"} contextHref={account ? `#/account/${account.id}` : undefined} />;
+    }
   }
-  return <TodayScreen />;
+
+  const nav = [
+    { href: "#/", label: "Today", icon: Calendar, current: route.name === "today" },
+    { href: "#/customers", label: "Customers", icon: Users, current: route.name === "customers" || route.name === "account" },
+    { href: "#/schedule", label: "Schedule", icon: Calendar, current: route.name === "schedule" },
+    { href: "#/activity", label: "Activity", icon: Activity, current: route.name === "activity" },
+  ];
+
+  return (
+    <TooltipProvider>
+      <div className="mx-auto flex min-h-dvh max-w-6xl bg-background text-foreground lg:max-w-none">
+        <aside data-testid="sidebar" className="hidden w-60 shrink-0 flex-col border-r bg-sidebar p-4 lg:flex">
+          <p className="px-2 text-sm font-semibold tracking-tight">Tech Copilot</p>
+          <p className="px-2 pb-4 text-xs text-muted-foreground">Field book</p>
+          <nav className="flex flex-col gap-1">
+            {nav.map((item) => (
+              <a key={item.href} href={item.href} className={`rounded-lg px-3 py-2 text-sm ${item.current ? "bg-sidebar-accent font-medium" : "text-muted-foreground"}`}>
+                {item.label}
+              </a>
+            ))}
+            <a href="#/ask/account/seed-acct-vasquez" className="rounded-lg px-3 py-2 text-sm text-muted-foreground">Ask</a>
+          </nav>
+        </aside>
+        <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
+          <div className="flex items-center justify-end gap-2 border-b px-3 py-2 lg:px-6">
+            <Button type="button" variant="outline" size="sm" onClick={() => setPalette(true)} aria-label="Search">
+              <Search className="size-4" /> Search
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={cycleTheme} aria-label="Toggle theme">
+              {theme === "dark" ? <Moon className="size-4" /> : <Sun className="size-4" />}
+            </Button>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col pb-16 lg:pb-0">{ready || route.name === "settings" ? body : <p className="p-6 text-sm text-muted-foreground">Opening the book…</p>}</div>
+          <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Primary">
+            {nav.map((item) => (
+              <a key={item.href} href={item.href} className={`flex min-h-14 flex-col items-center justify-center text-[11px] ${item.current ? "text-primary" : "text-muted-foreground"}`}>
+                <item.icon className="mb-0.5 size-4" />
+                {item.label}
+              </a>
+            ))}
+            <a href="#/ask/account/seed-acct-vasquez" className="flex min-h-14 flex-col items-center justify-center text-[11px] text-muted-foreground">
+              Ask
+            </a>
+          </nav>
+        </div>
+      </div>
+      <CommandDialog open={palette} onOpenChange={setPalette}>
+        <CommandInput placeholder="Search customers, jobs, addresses" />
+        <CommandList>
+          <CommandEmpty>No matches.</CommandEmpty>
+          <CommandGroup heading="Customers">
+            {db.accounts.slice(0, 8).map((account) => (
+              <CommandItem key={account.id} onSelect={() => { window.location.hash = `#/account/${account.id}`; setPalette(false); }}>
+                {account.name}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        </CommandList>
+      </CommandDialog>
+    </TooltipProvider>
+  );
 }
 
 export function App() {

@@ -1,3 +1,4 @@
+import type { DomainEvent } from "./events";
 import type { EquipmentType, Job } from "../model/types";
 
 export type AccountType = "residential" | "commercial";
@@ -103,7 +104,7 @@ export interface Appointment {
 }
 
 export interface Meta {
-  schemaVersion: 2;
+  schemaVersion: 3;
   seeded: boolean;
   migratedV1: boolean;
 }
@@ -116,11 +117,13 @@ export interface Database {
   equipmentEvents: EquipmentEvent[];
   jobs: Job[];
   appointments: Appointment[];
+  /** Append-only activity. Missing on imports from schema 2. */
+  events: DomainEvent[];
   meta: Meta;
 }
 
 export interface CrmExport {
-  schemaVersion: 2;
+  schemaVersion: 2 | 3;
   exportedAt: string;
   accounts: Account[];
   contacts: Contact[];
@@ -129,6 +132,7 @@ export interface CrmExport {
   equipmentEvents: EquipmentEvent[];
   jobs: Job[];
   appointments: Appointment[];
+  events?: DomainEvent[];
 }
 
 export interface SearchHit {

@@ -2,7 +2,6 @@ import { useState } from "react";
 import { searchRecords } from "../crm/book";
 import { formatAddress } from "../crm/labels";
 import { useSession } from "../session/Session";
-import { BottomNav } from "./nav";
 
 export function CustomersScreen() {
   const { db } = useSession();
@@ -49,7 +48,6 @@ export function CustomersScreen() {
         </ul>
         {accounts.length === 0 && <p className="empty-copy">No customers match.</p>}
       </div>
-      <BottomNav current="customers" />
     </section>
   );
 }

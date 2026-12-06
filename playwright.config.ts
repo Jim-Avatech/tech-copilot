@@ -24,5 +24,9 @@ export default defineConfig({
       use: { ...phone, browserName: "chromium", permissions: ["clipboard-read", "clipboard-write"], video: "on" },
     },
     { name: "webkit", use: { ...phone, browserName: "webkit" } },
+    {
+      name: "desktop",
+      use: { browserName: "chromium", viewport: { width: 1280, height: 800 } },
+    },
   ],
 });

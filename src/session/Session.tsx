@@ -21,6 +21,7 @@ import {
   saveProperty,
   toExport,
 } from "../crm/book";
+import { appendEvent, undoEvent, USER_ACTOR, AGENT_ACTOR } from "../crm/events";
 import { loadDatabase, persistDatabase } from "../crm/idb";
 import type { Account, Appointment, Contact, Database, Property } from "../crm/types";
 import { preparePlatePhoto } from "../providers/image";
@@ -53,6 +54,8 @@ interface SessionApi {
   endJob: (id: string) => void;
   deleteJob: (id: string) => void;
   useDemoPlate: (id: string) => void;
+  confirmPlate: (id: string) => void;
+  undo: (eventId: string) => void;
   readPlateFile: (id: string, file: File) => Promise<string | null>;
   dismissBanner: () => void;
   saveAccount: (account: Account) => void;
@@ -131,10 +134,29 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const commit = useCallback(
     (next: Job) => {
       const current = dbRef.current;
-      const jobs = current.jobs.some((job) => job.id === next.id)
-        ? current.jobs.map((job) => (job.id === next.id ? next : job))
-        : [next, ...current.jobs];
-      commitDb({ ...current, jobs });
+      const previous = current.jobs.find((job) => job.id === next.id);
+      const jobs = previous ? current.jobs.map((job) => (job.id === next.id ? next : job)) : [next, ...current.jobs];
+      let nextDb = { ...current, jobs };
+      const added = next.transcript.slice(previous?.transcript.length ?? 0);
+      for (const segment of added) {
+        nextDb = appendEvent(nextDb, {
+          actor: segment.speaker === "agent" ? AGENT_ACTOR : USER_ACTOR,
+          type: segment.speaker === "agent" ? "agent.spoke" : "transcript.segment",
+          entityType: "job",
+          entityId: next.id,
+          accountId: next.accountId,
+          propertyId: next.propertyId,
+          jobId: next.id,
+          source: segment.speaker === "agent" ? "agent_tool" : "voice",
+          correlationId: `job-${next.id}`,
+          summary:
+            segment.speaker === "agent"
+              ? `Tech Copilot replied on ${next.problem || "the job"}`
+              : `James said “${segment.text.slice(0, 90)}”`,
+          after: { text: segment.text },
+        });
+      }
+      commitDb(nextDb);
     },
     [commitDb],
   );
@@ -377,7 +399,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const at = new Date().toISOString();
       const equipment = demoEquipment();
       const job = attachEquipment(current, equipment, buildEquipmentCard(equipment, current.type), at);
-      commitDb(recordNameplate(dbRef.current, job, at));
+      commit(job);
+    },
+    [commit],
+  );
+
+  const confirmPlate = useCallback(
+    (id: string) => {
+      const current = jobsRef.current.find((job) => job.id === id);
+      if (!current?.equipment) return;
+      commitDb(recordNameplate(dbRef.current, current, new Date().toISOString()));
+    },
+    [commitDb],
+  );
+
+  const undo = useCallback(
+    (eventId: string) => {
+      commitDb(undoEvent(dbRef.current, eventId, new Date().toISOString(), USER_ACTOR));
     },
     [commitDb],
   );
@@ -396,7 +434,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           const equipment = equipmentFromRead(read, photo.thumb);
           const latest = jobsRef.current.find((job) => job.id === id) ?? current;
           const job = attachEquipment(latest, equipment, buildEquipmentCard(equipment, latest.type), at);
-          commitDb(recordNameplate(dbRef.current, job, at));
+          commit(job);
           const micOn = Boolean(phaseRef.current?.jobId === id && phaseRef.current.micOn);
           patchPhase(id, { mode: micOn ? "listening" : "mic-off", banner: null });
           return null;
@@ -533,6 +571,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       endJob,
       deleteJob,
       useDemoPlate,
+      confirmPlate,
+      undo,
       readPlateFile,
       dismissBanner,
       saveAccount: saveAccountRow,
@@ -557,6 +597,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       endJob,
       deleteJob,
       useDemoPlate,
+      confirmPlate,
+      undo,
       readPlateFile,
       dismissBanner,
       saveAccountRow,

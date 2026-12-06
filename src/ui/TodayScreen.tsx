@@ -6,7 +6,6 @@ import { jobTypeLabel } from "../logic/format";
 import type { JobType } from "../model/types";
 import { useSession } from "../session/Session";
 import { GearIcon } from "./icons";
-import { BottomNav } from "./nav";
 
 const TYPES: { id: JobType; label: string }[] = [
   { id: "diagnostic", label: "Diagnostic" },
@@ -117,7 +116,6 @@ export function TodayScreen() {
           <small>Scripted no-heat call. No mic or key.</small>
         </button>
       </div>
-      <BottomNav current="today" />
     </section>
   );
 }

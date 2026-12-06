@@ -3,6 +3,7 @@ import { contactRoleLabel, formatAddress, jobStatusLabel, smsHref, telHref } fro
 import { jobTypeLabel } from "../logic/format";
 import { useSession } from "../session/Session";
 import { BackIcon } from "./icons";
+import { RecordActivity } from "./ActivityScreen";
 
 export function AccountScreen({ id }: { id: string }) {
   const { db } = useSession();
@@ -22,6 +23,9 @@ export function AccountScreen({ id }: { id: string }) {
           <p className="eyebrow">{account.type === "commercial" ? "Business" : "Household"}</p>
           <h1>{account.name}</h1>
         </div>
+        <a className="text-link" href={`#/ask/account/${id}`} data-testid="ask-account">
+          Ask
+        </a>
         <a className="text-link" href={`#/account/${id}/edit`}>
           Edit
         </a>
@@ -111,6 +115,7 @@ export function AccountScreen({ id }: { id: string }) {
           ))}
           {jobs.length === 0 && <li className="empty-copy">No jobs yet.</li>}
         </ul>
+        <RecordActivity entityType="account" entityId={id} />
       </div>
     </section>
   );

@@ -2,9 +2,9 @@
 
 Tech Copilot keeps a field-service book on the phone and attaches the copilot log to each job. There is no backend in this version. The book is normalized so it can move to Postgres (Supabase) without a redesign.
 
-Logical schema version: **2**. Version 1 was a single `localStorage` list of copilot jobs (`techcopilot.jobs.v1`). On first open, those jobs are imported and left in place with `account_id` null.
+Logical schema version: **3**. Version 1 was a single `localStorage` list of copilot jobs (`techcopilot.jobs.v1`). Version 2 added the field book. Version 3 adds the append-only `events` table. On first open, v1 jobs are imported and left in place with `account_id` null. Opening a version 2 book adds an empty event log and backfills seed history when the log is empty. Existing rows are not deleted.
 
-IndexedDB database name: `techcopilot`, version 1. Each table below is an object store with `id` as the key. The app rewrites a store when that table changes. A `meta` row (`id = "meta"`) holds `schemaVersion`, `seeded`, and `migratedV1`.
+IndexedDB database name: `techcopilot`, version 2 (the `events` store is created on upgrade; other stores are left as they are). Each table below is an object store with `id` as the key. The app rewrites a store when that table changes. A `meta` row (`id = "meta"`) holds `schemaVersion`, `seeded`, and `migratedV1`.
 
 Timestamps are ISO-8601 strings. Appointment `date` is a local `YYYY-MM-DD` (not UTC) so "today" matches the phone.
 
@@ -130,6 +130,32 @@ A scheduled visit for a job. A job can have several (diagnose, then return with 
 | seed | boolean | |
 
 Indexes: `job_id`, `date`, `status`.
+
+### events
+
+Append-only log of what people, the agent, and the system did. Rows are never updated or deleted. Undo writes a new event with `undoes` set to the original id and restores the previous snapshot onto the entity table.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| id | text pk | |
+| at | timestamptz | |
+| actor_type | text | `user`, `agent`, `system` |
+| actor_id, actor_name | text | `user-james` / James, `agent-copilot` / Tech Copilot |
+| type | text | `job.started`, `equipment.saved`, `transcript.segment`, `equipment.saved.undone`, … |
+| entity_type, entity_id | text | The record the verb applies to |
+| account_id, property_id, job_id, appointment_id | text null | Related records, for timelines |
+| before, after | jsonb | Snapshot or diff. `before` null means the row did not exist |
+| source | text | `ui`, `voice`, `agent_tool`, `import`, `seed` |
+| correlation_id | text | Ties one agent turn or one visit together |
+| undoes | text null | Id of the event this one compensates |
+| summary | text | Human sentence |
+| seed | boolean | |
+
+Indexes: `at`, `actor_type`, `type`, `entity_type`, `account_id`, `job_id`, `correlation_id`.
+
+This table is the one to stream later (Postgres `events`, or Supabase realtime on insert).
+
+JSON export is schema version 3 and includes `events`. A version 2 file still imports; its event list is treated as empty.
 
 ## Export
 

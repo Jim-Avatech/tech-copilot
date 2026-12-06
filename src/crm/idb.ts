@@ -4,9 +4,9 @@ import type { Database } from "./types";
 import { emptyDatabase } from "./book";
 
 const DB_NAME = "techcopilot";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
-const STORES = ["accounts", "contacts", "properties", "equipment", "equipmentEvents", "jobs", "appointments"] as const;
+const STORES = ["accounts", "contacts", "properties", "equipment", "equipmentEvents", "jobs", "appointments", "events"] as const;
 
 type StoreName = (typeof STORES)[number];
 
@@ -56,6 +56,15 @@ export function openDatabase(): Promise<IDBDatabase> {
         { name: "date", key: "date" },
         { name: "status", key: "status" },
       ]);
+      make("events", [
+        { name: "at", key: "at" },
+        { name: "actorType", key: "actorType" },
+        { name: "type", key: "type" },
+        { name: "entityType", key: "entityType" },
+        { name: "accountId", key: "accountId" },
+        { name: "jobId", key: "jobId" },
+        { name: "correlationId", key: "correlationId" },
+      ]);
       if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta", { keyPath: "id" });
     };
     opened.onsuccess = () => {
@@ -74,7 +83,7 @@ async function readStore<T>(db: IDBDatabase, name: StoreName): Promise<T[]> {
 }
 
 export async function readDatabase(db: IDBDatabase): Promise<Database> {
-  const [accounts, contacts, properties, equipment, equipmentEvents, jobs, appointments] = await Promise.all([
+  const [accounts, contacts, properties, equipment, equipmentEvents, jobs, appointments, events] = await Promise.all([
     readStore<Database["accounts"][number]>(db, "accounts"),
     readStore<Database["contacts"][number]>(db, "contacts"),
     readStore<Database["properties"][number]>(db, "properties"),
@@ -82,6 +91,7 @@ export async function readDatabase(db: IDBDatabase): Promise<Database> {
     readStore<Database["equipmentEvents"][number]>(db, "equipmentEvents"),
     readStore<Database["jobs"][number]>(db, "jobs"),
     readStore<Database["appointments"][number]>(db, "appointments"),
+    db.objectStoreNames.contains("events") ? readStore<Database["events"][number]>(db, "events") : Promise.resolve([]),
   ]);
   const metaTx = db.transaction("meta", "readonly");
   const metaRow = await request(metaTx.objectStore("meta").get("meta") as IDBRequest<Database["meta"] & { id: string } | undefined>);
@@ -95,8 +105,9 @@ export async function readDatabase(db: IDBDatabase): Promise<Database> {
     equipmentEvents,
     jobs,
     appointments,
+    events: events ?? [],
     meta: metaRow
-      ? { schemaVersion: 2, seeded: Boolean(metaRow.seeded), migratedV1: Boolean(metaRow.migratedV1) }
+      ? { schemaVersion: 3, seeded: Boolean(metaRow.seeded), migratedV1: Boolean(metaRow.migratedV1) }
       : empty.meta,
   };
 }
@@ -106,7 +117,7 @@ export async function writeDatabase(db: IDBDatabase, data: Database): Promise<vo
   for (const name of STORES) {
     const store = tx.objectStore(name);
     store.clear();
-    for (const row of data[name]) store.put(row);
+    for (const row of data[name] ?? []) store.put(row);
   }
   tx.objectStore("meta").put({ id: "meta", ...data.meta });
   await transactionDone(tx);

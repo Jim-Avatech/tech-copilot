@@ -1,11 +1,12 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { SessionProvider } from "./session/Session";
-import "@fontsource/dm-sans/latin-400.css";
-import "@fontsource/dm-sans/latin-600.css";
-import "@fontsource/dm-sans/latin-700.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
+import "./index.css";
 import "./app.css";
+import { applyStoredTheme } from "./theme";
+
+applyStoredTheme();
 
 if (new URLSearchParams(window.location.search).get("fast") === "1") {
   try {

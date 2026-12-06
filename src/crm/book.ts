@@ -14,6 +14,7 @@ import type {
   Property,
   SearchHit,
 } from "./types";
+import { AGENT_ACTOR, appendEvent, seedHistory, USER_ACTOR } from "./events";
 import { seedDatabase } from "./seed";
 
 export function emptyDatabase(): Database {
@@ -25,7 +26,8 @@ export function emptyDatabase(): Database {
     equipmentEvents: [],
     jobs: [],
     appointments: [],
-    meta: { schemaVersion: 2, seeded: false, migratedV1: false },
+    events: [],
+    meta: { schemaVersion: 3, seeded: false, migratedV1: false },
   };
 }
 
@@ -155,14 +157,47 @@ export function beginAppointment(db: Database, appointmentId: string, at: string
     appointment.status === "done" || appointment.status === "canceled"
       ? appointment
       : { ...appointment, status: "on_site", updatedAt: at };
-  return {
-    jobId: job.id,
-    db: {
-      ...db,
-      jobs: upsert(db.jobs, nextJob),
-      appointments: upsert(db.appointments, nextAppointment),
-    },
+  const correlationId = `visit-${appointment.id}`;
+  let next: Database = {
+    ...db,
+    jobs: upsert(db.jobs, nextJob),
+    appointments: upsert(db.appointments, nextAppointment),
   };
+  next = appendEvent(next, {
+    actor: USER_ACTOR,
+    at,
+    type: "job.started",
+    entityType: "job",
+    entityId: job.id,
+    accountId: job.accountId,
+    propertyId: job.propertyId,
+    jobId: job.id,
+    appointmentId: appointment.id,
+    before: { status: job.status },
+    after: { status: "in_progress" },
+    source: "ui",
+    correlationId,
+    summary: `James started ${job.problem || "a job"}`,
+  });
+  if (nextAppointment !== appointment) {
+    next = appendEvent(next, {
+      actor: USER_ACTOR,
+      at,
+      type: "appointment.onsite",
+      entityType: "appointment",
+      entityId: appointment.id,
+      accountId: job.accountId,
+      propertyId: job.propertyId,
+      jobId: job.id,
+      appointmentId: appointment.id,
+      before: { status: appointment.status },
+      after: { status: "on_site" },
+      source: "ui",
+      correlationId,
+      summary: `James marked the visit on site`,
+    });
+  }
+  return { jobId: job.id, db: next };
 }
 
 /**
@@ -180,7 +215,24 @@ export function endVisit(db: Database, jobId: string, at: string): Database {
     (appointment) => appointment.jobId === jobId && (appointment.status === "scheduled" || appointment.status === "en_route"),
   );
   const status = stillOpen ? "scheduled" : "completed";
-  return { ...db, appointments, jobs: upsert(db.jobs, { ...finished, status, updatedAt: at }) };
+  const nextJob = { ...finished, status, updatedAt: at } as Job;
+  let next: Database = { ...db, appointments, jobs: upsert(db.jobs, nextJob) };
+  next = appendEvent(next, {
+    actor: USER_ACTOR,
+    at,
+    type: status === "completed" ? "job.completed" : "job.visit_ended",
+    entityType: "job",
+    entityId: job.id,
+    accountId: job.accountId,
+    propertyId: job.propertyId,
+    jobId: job.id,
+    before: { status: job.status },
+    after: { status },
+    source: "ui",
+    correlationId: `end-${job.id}-${at}`,
+    summary: status === "completed" ? `James completed ${job.problem || "the job"}` : `James ended the visit. Another appointment is still on the book`,
+  });
+  return next;
 }
 
 function sameUnit(unit: InstalledEquipment, plate: Equipment): boolean {
@@ -229,12 +281,30 @@ export function recordNameplate(db: Database, job: Job, at: string): Database {
     summary: existing ? "Nameplate scanned again" : "Captured from the nameplate",
   };
   const already = db.equipmentEvents.some((item) => item.id === event.id);
-  return {
+  const property = db.properties.find((item) => item.id === job.propertyId);
+  const where = property ? `${property.address.line1}` : "the property";
+  let next: Database = {
     ...db,
     jobs,
     equipment: upsert(db.equipment, unit),
     equipmentEvents: already ? db.equipmentEvents : [...db.equipmentEvents, event],
   };
+  next = appendEvent(next, {
+    actor: AGENT_ACTOR,
+    at,
+    type: "equipment.saved",
+    entityType: "equipment",
+    entityId: unit.id,
+    accountId: job.accountId,
+    propertyId: job.propertyId,
+    jobId: job.id,
+    before: existing ?? null,
+    after: unit,
+    source: "agent_tool",
+    correlationId: `plate-${job.id}`,
+    summary: `Tech Copilot saved ${[plate.brand, plate.model].filter(Boolean).join(" ") || "equipment"} to ${where}`,
+  });
+  return next;
 }
 
 export function migrateV1Jobs(db: Database, legacy: unknown[]): Database {
@@ -243,7 +313,7 @@ export function migrateV1Jobs(db: Database, legacy: unknown[]): Database {
   return {
     ...db,
     jobs: [...db.jobs, ...incoming.filter((job) => !ids.has(job.id))],
-    meta: { ...db.meta, schemaVersion: 2, migratedV1: true },
+    meta: { ...db.meta, schemaVersion: 3, migratedV1: true },
   };
 }
 
@@ -261,7 +331,8 @@ export function withSeed(db: Database, now: Date): Database {
     equipmentEvents: add(db.equipmentEvents, seed.equipmentEvents),
     jobs: add(db.jobs, seed.jobs),
     appointments: add(db.appointments, seed.appointments),
-    meta: { schemaVersion: 2, seeded: true, migratedV1: db.meta.migratedV1 },
+    events: add(db.events ?? [], seed.events ?? []),
+    meta: { schemaVersion: 3, seeded: true, migratedV1: db.meta.migratedV1 },
   };
 }
 
@@ -278,6 +349,7 @@ export function resetSeed(db: Database, now: Date): Database {
     equipmentEvents: db.equipmentEvents.filter((event) => dropSeed(db.equipment).some((unit) => unit.id === event.equipmentId) || db.jobs.some((job) => !job.seed && job.id === event.jobId)),
     jobs: dropSeed(db.jobs),
     appointments: dropSeed(db.appointments),
+    events: dropSeed(db.events ?? []),
     meta: { ...db.meta, seeded: false },
   };
   // Equipment events that belonged only to seed units are dropped above when the unit is gone.
@@ -288,7 +360,7 @@ export function resetSeed(db: Database, now: Date): Database {
 
 export function toExport(db: Database, exportedAt: string): CrmExport {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     exportedAt,
     accounts: db.accounts,
     contacts: db.contacts,
@@ -297,6 +369,7 @@ export function toExport(db: Database, exportedAt: string): CrmExport {
     equipmentEvents: db.equipmentEvents,
     jobs: db.jobs,
     appointments: db.appointments,
+    events: db.events ?? [],
   };
 }
 
@@ -307,7 +380,7 @@ function isArray(value: unknown): value is unknown[] {
 export function fromExport(raw: unknown): Database | null {
   if (!raw || typeof raw !== "object") return null;
   const record = raw as Partial<CrmExport>;
-  if (record.schemaVersion !== 2) return null;
+  if (record.schemaVersion !== 2 && record.schemaVersion !== 3) return null;
   if (!isArray(record.accounts) || !isArray(record.contacts) || !isArray(record.properties)) return null;
   if (!isArray(record.equipment) || !isArray(record.equipmentEvents) || !isArray(record.jobs) || !isArray(record.appointments)) return null;
   const jobs = record.jobs.filter(isJob).map((job) => normalizeJob(job));
@@ -319,7 +392,8 @@ export function fromExport(raw: unknown): Database | null {
     equipmentEvents: record.equipmentEvents as EquipmentEvent[],
     jobs,
     appointments: record.appointments as Appointment[],
-    meta: { schemaVersion: 2, seeded: true, migratedV1: true },
+    events: isArray(record.events) ? (record.events as Database["events"]) : [],
+    meta: { schemaVersion: 3, seeded: true, migratedV1: true },
   };
 }
 
@@ -369,6 +443,9 @@ export function prepareDatabase(existing: Database, legacy: unknown[], now: Date
   let next = existing.meta.migratedV1 ? existing : migrateV1Jobs(existing, legacy);
   if (!existing.meta.migratedV1 && legacy.length === 0) next = { ...next, meta: { ...next.meta, migratedV1: true } };
   if (!next.meta.seeded) next = withSeed(next, now);
+  if ((next.events ?? []).length === 0 && next.accounts.some((account) => account.seed)) {
+    next = { ...next, events: seedHistory(next) };
+  }
   return next;
 }
 

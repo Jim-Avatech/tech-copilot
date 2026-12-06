@@ -1,17 +1,17 @@
 :root {
   color-scheme: dark;
-  --bg: #0c1014;
-  --raise: #171e26;
-  --sunken: #090d11;
-  --line: #31404d;
-  --text: #f5f8fb;
-  --muted: #a9b8c6;
-  --amber: #ffb020;
-  --amber-2: #ffd27a;
-  --ink: #1a1200;
-  --blue: #9ecbff;
-  --green: #3dd68c;
-  --red: #ff8d84;
+  --bg: var(--background);
+  --raise: var(--card);
+  --sunken: var(--muted);
+  --line: var(--border);
+  --text: var(--foreground);
+  --muted: var(--muted-foreground);
+  --amber: var(--primary);
+  --amber-2: var(--primary);
+  --ink: var(--primary-foreground);
+  --blue: var(--primary);
+  --green: #1f8a4c;
+  --red: var(--destructive);
   --shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
   font-family: "DM Sans", "Avenir Next", "Segoe UI", sans-serif;
   font-size: 18px;
@@ -22,21 +22,17 @@
 
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; min-height: 100%; }
-body { background: #05070a; }
+body { background: var(--background); }
 button, input { font: inherit; color: inherit; }
 button { touch-action: manipulation; }
 a { color: var(--amber-2); }
 img { max-width: 100%; }
 
 .app {
-  max-width: 480px;
-  margin: 0 auto;
   min-height: 100dvh;
-  background:
-    radial-gradient(1200px 400px at 50% -10%, rgba(255, 176, 32, 0.08), transparent 50%),
-    var(--bg);
+  background: var(--bg);
 }
-.safety-stripe { height: 4px; background: var(--amber); }
+.safety-stripe { height: 1px; background: var(--line); }
 
 .screen {
   min-height: calc(100dvh - 4px);
@@ -420,7 +416,7 @@ input[type="password"], .composer input {
 .appt { display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: 18px; background: var(--raise); border: 1px solid var(--line); list-style: none; }
 .appt h2 { margin: 0; font-size: 1.25rem; }
 .appt-top, .day-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.appt time { font-family: "IBM Plex Mono", ui-monospace, monospace; color: var(--amber-2); font-weight: 700; }
+.appt time { font-family: "IBM Plex Mono", ui-monospace, monospace; color: var(--amber-2); font-weight: 700; white-space: nowrap; }
 .day-label { margin: 8px 0 0; font-size: 0.95rem; }
 .pill { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border-radius: 999px; background: #243140; color: var(--blue); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; width: fit-content; }
 .pill.on_site, .pill.in_progress { background: #123226; color: var(--green); }
