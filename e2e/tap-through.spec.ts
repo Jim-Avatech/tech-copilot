@@ -79,6 +79,7 @@ test.describe("tap through", () => {
       await page.getByTestId("reset-demo").click();
       await expect(page.getByTestId("reset-demo")).toHaveText(/Confirm reset/);
       await page.getByTestId("reset-demo").click();
+      await expect(page.getByText("Demo customers restored.")).toBeHidden();
       await page.getByRole("link", { name: "Job history" }).click();
       await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
       await noContrastIssues(page, `history ${theme}`);

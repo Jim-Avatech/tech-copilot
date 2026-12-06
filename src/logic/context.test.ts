@@ -10,7 +10,7 @@ describe("job context", () => {
     expect(result.status).toBe("sure");
     if (result.status === "sure") {
       expect(result.jobId).toBe("seed-job-vasquez");
-      expect(result.label).toMatch(/Elena Vasquez/);
+      expect(result.label).toBe("On site · Elena Vasquez · 418 Maple Ave");
       expect(result.confidence).toBe("high");
     }
   });

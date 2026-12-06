@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Mic } from "lucide-react";
 import { formatVisit, localDate } from "../crm/dates";
 import { formatAddress } from "../crm/labels";
@@ -28,6 +28,8 @@ export function AgentScreen() {
   const [started, setStarted] = useState(false);
   const seen = useRef(new Set<string>());
   const checksRef = useRef<string[]>([]);
+  const threadRef = useRef<HTMLDivElement>(null);
+  const [tail, setTail] = useState(0);
   const endRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const job = jobs.find((item) => item.id === (phase?.jobId ?? forced)) ?? null;
@@ -112,9 +114,31 @@ export function AgentScreen() {
     });
   }, [db]);
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
-  }, [items]);
+  useLayoutEffect(() => {
+    const scroller = threadRef.current;
+    if (!scroller) return;
+    const nodes = [...scroller.querySelectorAll<HTMLElement>("[data-thread-item]")];
+    if (!nodes.length) return;
+    const view = scroller.clientHeight;
+    const last = nodes[nodes.length - 1];
+    const lastBottom = last.offsetTop + last.offsetHeight;
+    let boundary = last.offsetTop;
+    if (last.offsetHeight <= view) {
+      for (const node of nodes) {
+        if (lastBottom - node.offsetTop <= view + 1) {
+          boundary = node.offsetTop;
+          break;
+        }
+      }
+    }
+    const contentHeight = scroller.scrollHeight - tail;
+    const neededTail = Math.max(0, boundary + view - contentHeight);
+    if (neededTail !== tail) {
+      setTail(neededTail);
+      return;
+    }
+    scroller.scrollTop = boundary;
+  }, [items, tail]);
 
   const say = (from: "agent" | "user", text: string) => setItems((prev) => [...prev, { id: nid(), type: "text", from, text }]);
   const show = (spec: UiSpec) => setItems((prev) => [...prev, { id: nid(), type: "spec", spec }]);
@@ -129,6 +153,7 @@ export function AgentScreen() {
   const act = async (token: string) => {
     if (token.startsWith("go:")) {
       const id = token.slice(3);
+      setItems((prev) => prev.filter((item) => !(item.type === "spec" && item.spec.id === "briefing")));
       startAppointment(id);
       const appointment = db.appointments.find((item) => item.id === id);
       say("agent", "I've got that visit open. Tell me when you're there.");
@@ -237,25 +262,30 @@ export function AgentScreen() {
 
   return (
     <section className="flex h-full min-h-0 w-full flex-1 flex-col" data-testid="agent-home">
-      {job || forced ? <p className="truncate px-4 pt-3 text-xs text-muted-foreground" data-testid="context-label">{context.status === "sure" ? context.label : "Confirming the job"}</p> : null}
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4" data-testid="transcript">
+      {job || forced ? (
+        <div className="shrink-0 border-b bg-background px-4 py-2.5" data-testid="context-label">
+          <p className="text-sm leading-5">{context.status === "sure" ? context.label : "Confirming the job"}</p>
+        </div>
+      ) : null}
+      <div ref={threadRef} className="relative min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3" data-testid="transcript">
         {items.map((item) => {
-          if (item.type === "spec") return <GenView key={item.id} spec={item.spec} onEvent={(message) => void act(message)} />;
+          if (item.type === "spec") return <div key={item.id} data-thread-item><GenView spec={item.spec} onEvent={(message) => void act(message)} /></div>;
           if (item.type === "receipt") {
             return (
-              <div key={item.id} className="flex items-center justify-between gap-3 rounded-xl border bg-card px-3 py-2" data-testid="action-receipt">
+              <div key={item.id} data-thread-item className="flex items-center justify-between gap-3 rounded-xl border bg-card px-3 py-2" data-testid="action-receipt">
                 <p className="text-sm">{item.text}</p>
                 <Button type="button" variant="outline" className="h-11 shrink-0" data-testid="undo-receipt" onClick={() => undo(item.eventId)}>Undo</Button>
               </div>
             );
           }
           return (
-            <p key={item.id} className={`max-w-[95%] text-sm whitespace-pre-wrap ${item.from === "user" ? "ml-auto rounded-2xl bg-muted px-3 py-2" : ""}`} data-testid={item.from === "agent" ? "agent-line" : "user-line"}>
+            <p key={item.id} data-thread-item className={`max-w-[95%] text-sm whitespace-pre-wrap ${item.from === "user" ? "ml-auto rounded-2xl bg-muted px-3 py-2" : ""}`} data-testid={item.from === "agent" ? "agent-line" : "user-line"}>
               {item.text}
             </p>
           );
         })}
-        <div ref={endRef} />
+        <div ref={endRef} data-thread-end />
+        {tail > 0 ? <div data-thread-tail style={{ height: tail }} /> : null}
       </div>
       <form
         data-testid="composer-dock"

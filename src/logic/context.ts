@@ -1,4 +1,3 @@
-import { formatAddress } from "../crm/labels";
 import { formatVisit } from "../crm/dates";
 import type { Database } from "../crm/types";
 
@@ -37,8 +36,8 @@ function labelFor(db: Database, jobId: string): string {
   const job = db.jobs.find((item) => item.id === jobId);
   const account = db.accounts.find((item) => item.id === job?.accountId);
   const property = db.properties.find((item) => item.id === job?.propertyId);
-  const where = property ? formatAddress(property.address) : "";
-  return `On site: ${account?.name ?? "this job"}${where ? `, ${where}` : ""}`;
+  const street = property?.address.line1 ?? "";
+  return ["On site", account?.name ?? "this job", street].filter(Boolean).join(" · ");
 }
 
 export function placeForProperty(propertyId: string | null): GeoPoint | null {

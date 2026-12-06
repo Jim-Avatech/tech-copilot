@@ -4,6 +4,29 @@ import { expect, test, type Page } from "@playwright/test";
 
 const shots = "/opt/cursor/artifacts";
 
+async function expectCleanThread(page: Page) {
+  await expect.poll(async () =>
+    page.evaluate(() => {
+      const scroller = document.querySelector("[data-testid=transcript]");
+      if (!scroller) return ["missing transcript"];
+      const edge = scroller.getBoundingClientRect();
+      const bad: string[] = [];
+      for (const child of scroller.querySelectorAll("[data-thread-item]")) {
+        const box = child.getBoundingClientRect();
+        const visible = box.bottom > edge.top + 2 && box.top < edge.bottom - 2;
+        if (!visible) continue;
+        if (box.top < edge.top - 2 || box.bottom > edge.bottom + 2) bad.push((child.textContent || "").replace(/\s+/g, " ").slice(0, 60));
+      }
+      const label = document.querySelector("[data-testid=context-label]");
+      if (label) {
+        const bar = label.getBoundingClientRect();
+        if (bar.bottom > edge.top + 1) bad.push("context bar overlaps the thread");
+      }
+      return bad;
+    }),
+  ).toEqual([]);
+}
+
 async function boot(page: Page, theme: "light" | "dark") {
   await page.emulateMedia({ colorScheme: theme });
   await page.addInitScript((mode) => {
@@ -50,17 +73,21 @@ test.describe("agent morning", () => {
       if (testInfo.project.name === "chromium") await page.screenshot({ path: `${shots}/briefing_${theme}.png` });
 
       await page.getByTestId("choice-go:seed-appt-vasquez").click();
+      await expect(page.getByTestId("gen-briefing")).toHaveCount(0);
       await page.getByTestId("choice-arrive:seed-job-vasquez").click();
-      await expect(page.getByTestId("context-label")).toContainText(/Elena Vasquez/);
+      await expect(page.getByTestId("context-label")).toHaveText("On site · Elena Vasquez · 418 Maple Ave");
+      await expect(page.getByTestId("context-label")).not.toContainText(/Gate code|water heater/);
       await page.getByTestId("composer").fill("Flame sensor reading is 0.4 microamps");
       await page.getByTestId("composer-send").click();
       await expect(page.getByTestId("action-receipt")).toContainText(/0\.4/);
       await expect(page.getByText("Logged.")).toHaveCount(0);
+      await expectCleanThread(page);
       if (testInfo.project.name === "chromium") await page.screenshot({ path: `${shots}/onsite_${theme}.png` });
 
       await page.getByTestId("composer").fill("what's this customer's history");
       await page.getByTestId("composer-send").click();
       await expect(page.getByTestId("record-card")).toContainText(/Elena|418 Maple/);
+      await expectCleanThread(page);
       if (testInfo.project.name === "chromium") await page.screenshot({ path: `${shots}/record_${theme}.png` });
 
       await page.getByTestId("composer").fill("make me a checklist for a heat pump not cooling");
@@ -69,6 +96,7 @@ test.describe("agent morning", () => {
       await page.getByTestId("gen-hp-cool").getByRole("button").first().click();
       await expect(page.getByTestId("gen-hp-cool").getByRole("button").first()).toHaveAttribute("aria-pressed", "true");
       await expect(page.getByText("Logged.")).toHaveCount(0);
+      await expectCleanThread(page);
       if (testInfo.project.name === "chromium") await page.screenshot({ path: `${shots}/genui_${theme}.png` });
 
       await page.getByTestId("composer").fill("wrap up");
@@ -81,9 +109,10 @@ test.describe("agent morning", () => {
       await expect(page.getByText("Want to snap the nameplate before you go?")).toBeVisible();
       await expect(page.getByText("Equipment not captured")).toHaveCount(0);
       await expect(page.getByText("Logged.")).toHaveCount(0);
+      await expectCleanThread(page);
+      if (testInfo.project.name === "chromium") await page.screenshot({ path: `${shots}/wrapup_${theme}.png` });
       await page.getByTestId("undo-receipt").click();
       await expect(page.getByTestId("action-receipt")).toHaveCount(0);
-      if (testInfo.project.name === "chromium") await page.screenshot({ path: `${shots}/wrapup_${theme}.png` });
       expect(errors, errors.join("\n")).toEqual([]);
     });
   }
