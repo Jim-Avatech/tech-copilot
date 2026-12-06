@@ -69,7 +69,9 @@ describe("event log", () => {
   it("keeps seeded history and migrates a book that has no events yet", () => {
     const seeded = seedDatabase(NOW);
     expect(seeded.events.length).toBeGreaterThan(5);
-    expect(seeded.events.some((event) => event.actorType === "user" && event.seed)).toBe(true);
+    expect(seeded.events.some((event) => event.summary.startsWith("System added"))).toBe(false);
+    expect(seeded.events.some((event) => event.actorName === "James" && event.type === "appointment.scheduled")).toBe(true);
+    expect(seeded.events.some((event) => event.actorName === "Tech Copilot" && event.type === "equipment.saved")).toBe(true);
     const legacy = { ...seeded, events: [] as typeof seeded.events };
     const prepared = prepareDatabase(legacy, [], NOW);
     expect(prepared.jobs).toHaveLength(seeded.jobs.length);

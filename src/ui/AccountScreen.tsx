@@ -1,5 +1,6 @@
 import { contactsForAccount, jobsForAccount, propertiesForAccount } from "../crm/book";
-import { contactRoleLabel, formatAddress, jobStatusLabel, smsHref, telHref } from "../crm/labels";
+import { contactRoleLabel, jobStatusLabel, smsHref, tagLabel, telHref } from "../crm/labels";
+import { AddressText } from "./address";
 import { jobTypeLabel } from "../logic/format";
 import { useSession } from "../session/Session";
 import { RecordActivity } from "./ActivityScreen";
@@ -38,8 +39,8 @@ export function AccountScreen({ id }: { id: string }) {
         </>
       }
     >
-      {account.tags.length > 0 && <p className="text-sm text-muted-foreground">{account.tags.join(" · ")}</p>}
-      <p className="text-sm">{formatAddress(account.billingAddress)}</p>
+      {account.tags.length > 0 && <p className="text-sm text-muted-foreground">{account.tags.map(tagLabel).join(" · ")}</p>}
+      <p className="text-sm"><AddressText address={account.billingAddress} /></p>
       {account.notes ? <p className="text-sm text-muted-foreground">{account.notes}</p> : null}
 
       <div className="flex items-center justify-between">
@@ -99,7 +100,7 @@ export function AccountScreen({ id }: { id: string }) {
           <li key={property.id}>
             <a href={`#/property/${property.id}`} data-testid={`property-${property.id}`} className="block rounded-xl border bg-card p-4 text-card-foreground">
               <span className="block font-medium">{property.name}</span>
-              <span className="text-sm text-muted-foreground">{formatAddress(property.address)}</span>
+              <span className="block text-sm text-muted-foreground"><AddressText address={property.address} /></span>
             </a>
           </li>
         ))}

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { addDays, formatDayLabel, formatWindow, localDate } from "../crm/dates";
-import { appointmentStatusLabel, formatAddress } from "../crm/labels";
+import { appointmentStatusLabel } from "../crm/labels";
+import { AddressText } from "./address";
 import { jobTypeLabel } from "../logic/format";
 import { useSession } from "../session/Session";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,6 @@ export function ScheduleScreen() {
   return (
     <div className="mx-auto w-full max-w-2xl space-y-4" data-testid="schedule-screen">
       <header>
-        <p className="text-xs font-medium text-muted-foreground">Book</p>
         <h1 className="text-2xl font-semibold tracking-tight">Schedule</h1>
       </header>
       <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Schedule range">
@@ -65,7 +65,7 @@ export function ScheduleScreen() {
                       {formatWindow(appointment.windowStart, appointment.windowEnd)} · {account?.name ?? "Unassigned"}
                     </span>
                     <span className="text-sm text-muted-foreground">
-                      {property ? formatAddress(property.address) : "No property"}
+                      {property ? <AddressText address={property.address} /> : "No property"}
                       {job ? ` · ${jobTypeLabel(job.type)}` : ""} · {appointmentStatusLabel(appointment.status)}
                     </span>
                   </a>

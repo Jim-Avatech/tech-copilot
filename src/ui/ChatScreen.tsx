@@ -70,16 +70,16 @@ export function ChatScreen({ job, contextLabel, contextHref }: { job: Job | null
       data-testid="demo-progress"
       data-state={job?.demo ? (job.demoBeat >= DEMO_BEATS.length ? "done" : "playing") : job ? "live" : "idle"}
     >
-      <div className="flex items-center gap-2 border-b px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Copilot</p>
-          <h1 className="truncate text-lg font-semibold tracking-tight">{job?.problem || "Ask Tech Copilot"}</h1>
+      <div className="border-b px-4 py-3">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs font-medium text-muted-foreground">Copilot</p>
+          {job && (
+            <Button type="button" variant="outline" className="h-11 shrink-0" data-testid="end-job" onClick={() => { setEndKey((value) => value + 1); setConfirmEnd(true); }}>
+              End
+            </Button>
+          )}
         </div>
-        {job && (
-          <Button type="button" variant="outline" className="h-11" data-testid="end-job" onClick={() => { setEndKey((value) => value + 1); setConfirmEnd(true); }}>
-            End
-          </Button>
-        )}
+        <h1 className="text-lg font-semibold tracking-tight">{job?.problem || "Ask Tech Copilot"}</h1>
       </div>
 
       <div className="flex items-center gap-2 px-4 py-2">
@@ -100,7 +100,7 @@ export function ChatScreen({ job, contextLabel, contextHref }: { job: Job | null
         )}
       </div>
 
-      <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
         {!job && (
           <Card className="p-4">
             <p className="text-sm text-muted-foreground">I can use the record you opened. Nothing is changed until you confirm it.</p>
@@ -159,11 +159,11 @@ export function ChatScreen({ job, contextLabel, contextHref }: { job: Job | null
 
         {job?.card && (
           <Card className="p-4" data-testid="nameplate-card">
-            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{job.demo ? "Sample plate" : "From the photo"}</p>
-            <h2 className="mt-1 text-xl font-semibold tracking-tight">{job.card.headline}</h2>
-            <dl className="mt-3 divide-y">
+            <p className="text-xs font-medium text-muted-foreground">{job.demo ? "Sample plate" : "From the photo"}</p>
+            <h2 className="text-xl font-semibold tracking-tight">{job.card.headline}</h2>
+            <dl className="mt-2 divide-y">
               {job.card.specs.map((spec) => (
-                <div key={spec.label} className="flex items-baseline justify-between gap-3 py-2">
+                <div key={spec.label} className="flex items-baseline justify-between gap-3 py-1">
                   <dt className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                     {spec.label}
                     {spec.guessed ? <Badge className="ml-1" variant="secondary">Interpreted</Badge> : null}
@@ -172,35 +172,33 @@ export function ChatScreen({ job, contextLabel, contextHref }: { job: Job | null
                 </div>
               ))}
             </dl>
-            <p className="mt-3 text-xs text-muted-foreground">{job.card.disclaimer}</p>
+            <p className="mt-2 text-xs text-muted-foreground">{job.card.disclaimer}</p>
+            {pendingSave && (
+              <div className="mt-3 flex items-center justify-between gap-3 border-t pt-3" data-testid="agent-action">
+                <p className="min-w-0 flex-1 text-sm">Save this plate to the property?</p>
+                <Button type="button" className="h-11 shrink-0" data-testid="confirm-save" onClick={() => job && confirmPlate(job.id)}>
+                  <Check className="size-4" /> Confirm
+                </Button>
+              </div>
+            )}
+            {saves.map((event) => (
+              <div key={event.id} className="mt-3 flex items-center justify-between gap-3 border-t pt-3" data-testid="agent-action">
+                <p className="min-w-0 flex-1 text-sm">{event.summary}</p>
+                <Button type="button" variant="outline" className="h-11 shrink-0" data-testid="undo-save" onClick={() => undo(event.id)}>
+                  Undo
+                </Button>
+              </div>
+            ))}
           </Card>
         )}
-
-        {pendingSave && (
-          <Card className="flex-row items-center gap-3 p-3" data-testid="agent-action">
-            <p className="min-w-0 flex-1 text-sm">Save this plate to the property?</p>
-            <Button type="button" className="h-11 shrink-0" data-testid="confirm-save" onClick={() => job && confirmPlate(job.id)}>
-              <Check className="size-4" /> Confirm
-            </Button>
-          </Card>
-        )}
-        {saves.map((event) => (
-          <Card key={event.id} className="flex-row items-center gap-3 p-3" data-testid="agent-action">
-            <p className="min-w-0 flex-1 text-sm">{event.summary}</p>
-            <Button type="button" variant="outline" className="h-11 shrink-0" data-testid="undo-save" onClick={() => undo(event.id)}>
-              Undo
-            </Button>
-          </Card>
-        ))}
+        {live?.banner ? (
+          <div className="flex items-center gap-2 rounded-lg bg-muted px-3" data-testid="mic-banner">
+            <p className="flex-1 text-sm">{live.banner}</p>
+            <Button type="button" variant="ghost" className="h-11" onClick={dismissBanner}>Dismiss</Button>
+          </div>
+        ) : null}
         <div ref={endRef} />
       </div>
-
-      {live?.banner ? (
-        <div className="mx-3 mb-2 flex items-center gap-2 rounded-lg bg-muted px-3" data-testid="mic-banner">
-          <p className="flex-1 text-sm">{live.banner}</p>
-          <Button type="button" variant="ghost" className="h-11" onClick={dismissBanner}>Dismiss</Button>
-        </div>
-      ) : null}
 
       {job ? (
       <form

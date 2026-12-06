@@ -156,7 +156,7 @@ export function seedHistory(db: Database): DomainEvent[] {
     const actor = draft.actor ?? SYSTEM_ACTOR;
     events.push({
       id: draft.id ?? `seed-log-${draft.entityId}-${draft.type}`,
-      at: draft.at ?? db.meta.schemaVersion ? new Date().toISOString() : new Date().toISOString(),
+      at: draft.at ?? new Date().toISOString(),
       actorType: actor.type,
       actorId: actor.id,
       actorName: actor.name,
@@ -177,48 +177,110 @@ export function seedHistory(db: Database): DomainEvent[] {
     });
   };
 
-  for (const account of db.accounts.filter((item) => item.seed)) {
-    push({
-      id: `seed-log-account-${account.id}`,
-      at: account.createdAt,
-      type: "account.created",
-      entityType: "account",
-      entityId: account.id,
-      accountId: account.id,
-      summary: `System added ${account.name}`,
-    });
-  }
+  const stamp = (date: string, time: string, dayOffset = 0) => {
+    const [year, month, day] = date.split("-").map(Number);
+    const [hour, minute] = time.split(":").map(Number);
+    return new Date(year || 1970, (month || 1) - 1, (day || 1) + dayOffset, hour || 9, minute || 0).toISOString();
+  };
 
-  for (const appointment of db.appointments.filter((item) => item.seed && item.status === "done")) {
+  for (const appointment of db.appointments.filter((item) => item.seed)) {
     const job = db.jobs.find((item) => item.id === appointment.jobId);
     const account = db.accounts.find((item) => item.id === job?.accountId);
+    const who = account?.name ?? "a customer";
+    const problem = job?.problem.split(".")[0] ?? "a visit";
+    if (appointment.status === "done") {
+      push({
+        id: `seed-log-done-${appointment.id}`,
+        actor: USER_ACTOR,
+        at: stamp(appointment.date, appointment.windowEnd),
+        type: "appointment.completed",
+        entityType: "appointment",
+        entityId: appointment.id,
+        accountId: job?.accountId ?? null,
+        propertyId: job?.propertyId ?? null,
+        jobId: appointment.jobId,
+        appointmentId: appointment.id,
+        summary: `James finished “${problem}” with ${who}`,
+        correlationId: `seed-visit-${appointment.id}`,
+      });
+      continue;
+    }
     push({
-      id: `seed-log-done-${appointment.id}`,
+      id: `seed-log-sched-${appointment.id}`,
       actor: USER_ACTOR,
-      at: appointment.updatedAt,
-      type: "appointment.completed",
+      at: stamp(appointment.date, "09:00", -3),
+      type: "appointment.scheduled",
       entityType: "appointment",
       entityId: appointment.id,
       accountId: job?.accountId ?? null,
       propertyId: job?.propertyId ?? null,
       jobId: appointment.jobId,
       appointmentId: appointment.id,
-      summary: `James finished the visit with ${account?.name ?? "a customer"}`,
+      summary: `James scheduled ${who} · ${problem}`,
       correlationId: `seed-visit-${appointment.id}`,
     });
   }
 
-  const hale = db.equipment.find((item) => item.id === "seed-unit-hale");
-  if (hale) {
+  const notes: EventDraft[] = [
+    {
+      id: "seed-log-note-elena",
+      actor: USER_ACTOR,
+      at: stamp(db.appointments.find((item) => item.id === "seed-appt-vasquez")?.date ?? "2026-01-01", "18:10", -2),
+      type: "note.added",
+      entityType: "account",
+      entityId: "seed-acct-vasquez",
+      accountId: "seed-acct-vasquez",
+      summary: "James noted that Elena prefers a text before arrival",
+    },
+    {
+      id: "seed-log-note-shah",
+      actor: USER_ACTOR,
+      at: stamp(db.appointments.find((item) => item.id === "seed-appt-oak14")?.date ?? "2026-01-01", "17:40", -4),
+      type: "note.added",
+      entityType: "account",
+      entityId: "seed-acct-shah",
+      accountId: "seed-acct-shah",
+      summary: "James noted to bill Priya, not the tenant in unit B",
+    },
+    {
+      id: "seed-log-note-tran",
+      actor: USER_ACTOR,
+      at: stamp(db.appointments.find((item) => item.id === "seed-appt-tran")?.date ?? "2026-01-01", "15:05", -1),
+      type: "note.added",
+      entityType: "property",
+      entityId: "seed-prop-tran",
+      accountId: "seed-acct-tran",
+      propertyId: "seed-prop-tran",
+      summary: "James noted the lockbox code for Linh Tran’s new house",
+    },
+  ];
+  for (const note of notes) {
+    if (!db.accounts.some((account) => account.id === note.accountId)) continue;
+    push(note);
+  }
+
+  const today = db.appointments.find((item) => item.id === "seed-appt-vasquez")?.date ?? db.appointments[0]?.date ?? "2026-01-01";
+  const plates: { id: string; at: string }[] = [
+    { id: "seed-unit-hale", at: stamp(today, "08:05", 0) },
+    { id: "seed-unit-ortiz", at: stamp(today, "11:40", -18) },
+    { id: "seed-unit-cafe", at: stamp(today, "09:15", -11) },
+  ];
+  for (const plate of plates) {
+    const unit = db.equipment.find((item) => item.id === plate.id);
+    if (!unit) continue;
+    const property = db.properties.find((item) => item.id === unit.propertyId);
+    const account = db.accounts.find((item) => item.id === property?.accountId);
     push({
-      id: "seed-log-unit-hale",
-      at: hale.createdAt,
-      type: "equipment.recorded",
+      id: `seed-log-plate-${unit.id}`,
+      actor: AGENT_ACTOR,
+      at: plate.at,
+      type: "equipment.saved",
       entityType: "equipment",
-      entityId: hale.id,
-      propertyId: hale.propertyId,
-      accountId: "seed-acct-hale",
-      summary: "System recorded Goodman GSX140361 on 90 Birch St",
+      entityId: unit.id,
+      accountId: account?.id ?? null,
+      propertyId: unit.propertyId,
+      summary: `Tech Copilot saved ${unit.brand} ${unit.model} on ${property?.address.line1 ?? "the property"}`,
+      correlationId: `seed-plate-${unit.id}`,
     });
   }
 

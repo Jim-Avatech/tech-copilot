@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Settings } from "lucide-react";
-import { appointmentStatusLabel, formatAddress, jobStatusLabel } from "../crm/labels";
+import { appointmentStatusLabel } from "../crm/labels";
 import { formatWindow, localDate } from "../crm/dates";
 import { jobTypeLabel } from "../logic/format";
 import type { JobType } from "../model/types";
 import { useSession } from "../session/Session";
+import { AddressText } from "./address";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -25,11 +26,11 @@ export function TodayScreen() {
   const open = db.jobs.find((job) => job.status === "in_progress");
 
   return (
-    <div data-testid="today-screen" className="mx-auto w-full max-w-2xl space-y-4">
+    <div data-testid="today-screen" className="mx-auto w-full max-w-5xl space-y-4">
       <header className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium text-muted-foreground">
-            {new Date().toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })}
+            {new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}
           </p>
           <h1 className="text-2xl font-semibold tracking-tight">Today</h1>
         </div>
@@ -52,7 +53,7 @@ export function TodayScreen() {
         </a>
       )}
 
-      <ul className="space-y-3" data-testid="today-list">
+      <ul className="grid gap-3 lg:grid-cols-2" data-testid="today-list">
         {appointments.map((appointment) => {
           const job = db.jobs.find((item) => item.id === appointment.jobId);
           const account = db.accounts.find((item) => item.id === job?.accountId);
@@ -68,11 +69,10 @@ export function TodayScreen() {
                 </div>
                 <div>
                   <h2 className="text-lg font-semibold tracking-tight">{account?.name ?? "Unassigned"}</h2>
-                  <p className="text-sm text-muted-foreground">{property ? formatAddress(property.address) : "No property"}</p>
+                  <p className="text-sm text-muted-foreground">{property ? <AddressText address={property.address} /> : "No property"}</p>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {job ? jobTypeLabel(job.type) : "Job"}
                     {job?.demo ? " · Demo" : ""}
-                    {job ? ` · ${jobStatusLabel(job.status)}` : ""}
                   </p>
                 </div>
                 {done ? (
@@ -91,19 +91,21 @@ export function TodayScreen() {
       </ul>
       {ready && appointments.length === 0 && <p className="text-sm text-muted-foreground">Nothing on the book today.</p>}
 
-      <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Unscheduled job type">
+      <div className="grid max-w-xl grid-cols-3 gap-2" role="radiogroup" aria-label="Unscheduled job type">
         {TYPES.map((item) => (
           <Button key={item.id} type="button" variant={type === item.id ? "default" : "outline"} className="h-11" role="radio" aria-checked={type === item.id} onClick={() => setType(item.id)}>
             {item.label}
           </Button>
         ))}
       </div>
-      <Button className="h-11 w-full" data-testid="start-job" onClick={() => startJob(type)}>
-        Unscheduled job
-      </Button>
-      <Button variant="outline" className="h-11 w-full" data-testid="demo-job" onClick={() => startJob("diagnostic", true)}>
-        Try a demo job
-      </Button>
+      <div className="grid max-w-xl gap-2">
+        <Button className="h-11 w-full" data-testid="start-job" onClick={() => startJob(type)}>
+          Unscheduled job
+        </Button>
+        <Button variant="outline" className="h-11 w-full" data-testid="demo-job" onClick={() => startJob("diagnostic", true)}>
+          Try a demo job
+        </Button>
+      </div>
     </div>
   );
 }

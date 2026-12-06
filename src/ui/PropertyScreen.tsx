@@ -1,5 +1,6 @@
 import { equipmentForProperty, eventsForEquipment, jobsForProperty } from "../crm/book";
-import { formatAddress, jobStatusLabel } from "../crm/labels";
+import { jobStatusLabel } from "../crm/labels";
+import { AddressText } from "./address";
 import { equipmentLabel, jobTypeLabel } from "../logic/format";
 import { useSession } from "../session/Session";
 import { RecordActivity } from "./ActivityScreen";
@@ -33,7 +34,7 @@ export function PropertyScreen({ id }: { id: string }) {
         </Button>
       }
     >
-      <p className="text-sm">{formatAddress(property.address)}</p>
+      <p className="text-sm"><AddressText address={property.address} /></p>
       <Card className="gap-2 p-4">
         <h2 className="text-sm font-medium">Access</h2>
         <p className="text-sm text-muted-foreground">{property.accessNotes || "No access notes yet."}</p>

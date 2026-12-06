@@ -17,7 +17,6 @@ test("chat demo logs attributed activity", async ({ page }, testInfo) => {
   await shoot("today_screen");
 
   await page.getByRole("link", { name: "Customers" }).first().click();
-  await page.getByTestId("customer-search").fill("Vasquez");
   await page.getByTestId("account-link-seed-acct-vasquez").click();
   await expect(page.getByTestId("account-detail")).toContainText("Elena Vasquez");
   await shoot("account_detail");

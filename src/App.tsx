@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Activity, Calendar, Moon, Search, Sparkles, Sun, Users } from "lucide-react";
 import { useSession } from "./session/Session";
 import { AccountScreen } from "./ui/AccountScreen";
@@ -89,12 +89,16 @@ function Shell() {
   const { jobs, db, ready } = useSession();
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   const [palette, setPalette] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
   const { theme, setTheme } = useTheme();
   useEffect(() => {
     const onHash = () => setRoute(parseHash(window.location.hash));
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
+  useEffect(() => {
+    scroller.current?.scrollTo(0, 0);
+  }, [route]);
 
   if (!ready && route.name !== "settings") {
     return (
@@ -149,7 +153,7 @@ function Shell() {
     else if (job.status !== "in_progress") body = <JobDetailScreen id={job.id} />;
     else {
       const account = db.accounts.find((item) => item.id === job.accountId);
-      body = <ChatScreen job={job} contextLabel={account ? `${account.name} · ${job.problem}` : job.problem || "This job"} contextHref={account ? `#/account/${account.id}` : undefined} />;
+      body = <ChatScreen job={job} contextLabel={account?.name ?? (job.problem || "This job")} contextHref={account ? `#/account/${account.id}` : undefined} />;
     }
   }
 
@@ -190,7 +194,7 @@ function Shell() {
               {theme === "dark" ? <Moon /> : <Sun />}
             </Button>
           </div>
-          <div className={`min-h-0 flex-1 ${route.name === "job" || route.name === "ask-account" ? "flex flex-col overflow-hidden" : "overflow-y-auto px-4 py-4"}`}>
+          <div ref={scroller} className={`min-h-0 flex-1 ${route.name === "job" || route.name === "ask-account" ? "flex flex-col overflow-hidden" : "overflow-y-auto px-4 py-4"}`}>
             {ready || route.name === "settings" ? body : <p className="text-sm text-muted-foreground">Opening the book…</p>}
           </div>
           <nav className="grid grid-cols-5 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label="Primary">

@@ -1,8 +1,5 @@
-import { mkdirSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-
-const shots = "/opt/cursor/artifacts";
 
 async function noContrastIssues(page: Page, label: string) {
   const results = await new AxeBuilder({ page }).analyze();
@@ -24,22 +21,15 @@ test.describe("tap through", () => {
     test(`${theme} theme uses every control`, async ({ page }, testInfo) => {
       test.skip(testInfo.project.name === "desktop", "phone tap-through");
       test.setTimeout(180_000);
-      mkdirSync(shots, { recursive: true });
       const errors = watchErrors(page);
       await page.emulateMedia({ colorScheme: theme });
       await page.addInitScript((mode) => {
         localStorage.setItem("techcopilot.theme", mode);
       }, theme);
-      const shoot = async (name: string) => {
-        if (testInfo.project.name !== "chromium") return;
-        await page.screenshot({ path: `${shots}/${name}_${theme}.png` });
-      };
-
       await page.goto("/?fast=1");
       await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /light/);
       await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
       await noContrastIssues(page, `today ${theme}`);
-      await shoot("today");
 
       await page.getByTestId("theme-toggle").click();
       await expect(page.locator("html")).toHaveClass(theme === "light" ? /dark/ : /light/);
@@ -69,7 +59,6 @@ test.describe("tap through", () => {
       await page.getByTestId("settings-link").click();
       await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
       await noContrastIssues(page, `settings ${theme}`);
-      await shoot("settings");
       await page.getByTestId("api-key-input").fill("test-key-not-real");
       await page.getByTestId("save-key").click();
       await expect(page.getByText("A key is saved on this device.")).toBeVisible();
@@ -89,7 +78,6 @@ test.describe("tap through", () => {
       await page.getByRole("link", { name: "Customers" }).first().click();
       await expect(page.getByRole("heading", { name: "Customers" })).toBeVisible();
       await noContrastIssues(page, `customers ${theme}`);
-      await shoot("customers");
       await page.getByRole("link", { name: "New" }).click();
       await page.getByTestId("account-name").fill("Tap Household");
       await page.getByTestId("save-account").click();
@@ -125,8 +113,7 @@ test.describe("tap through", () => {
       await page.getByRole("link", { name: "Add" }).click();
       await page.getByTestId("appt-date").fill("2026-12-20");
       await page.getByTestId("save-appointment").click();
-      await expect(page.getByText("2026-12-20")).toBeVisible();
-      await shoot("job");
+      await expect(page.getByText(/Dec 20/)).toBeVisible();
       await page.getByRole("link", { name: "Edit" }).click();
       await page.locator("textarea").fill("Tap job updated");
       await page.getByTestId("save-job").click();
@@ -154,13 +141,10 @@ test.describe("tap through", () => {
       await expect(page.locator("pre").first()).toBeVisible();
       await page.getByTestId("activity-feed").locator("ol button").first().click();
       await expect(page.locator("pre")).toHaveCount(0);
-      await shoot("activity");
 
       await page.getByRole("link", { name: "Customers" }).first().click();
-      await page.getByTestId("customer-search").fill("Vasquez");
       await page.getByTestId("account-link-seed-acct-vasquez").click();
       await noContrastIssues(page, `account ${theme}`);
-      await shoot("account");
       await page.getByTestId("ask-account").click();
       await expect(page.getByTestId("context-chip")).toContainText("Elena Vasquez");
       await page.getByTestId("remove-context").click();
@@ -174,8 +158,6 @@ test.describe("tap through", () => {
       await page.getByTestId("close-nameplate").click();
       await page.getByTestId("confirm-save").click();
       await expect(page.getByTestId("agent-action").first()).toContainText(/Tech Copilot saved/);
-      await page.getByTestId("agent-action").first().scrollIntoViewIfNeeded();
-      await shoot("chat");
       await page.getByTestId("undo-save").click();
       await expect(page.getByTestId("confirm-save")).toBeVisible();
       await page.getByTestId("composer").fill("filter is dirty");
@@ -210,7 +192,6 @@ test.describe("tap through", () => {
 
   test("desktop today", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "desktop only");
-    mkdirSync(shots, { recursive: true });
     const errors = watchErrors(page);
     await page.emulateMedia({ colorScheme: "light" });
     await page.addInitScript(() => localStorage.setItem("techcopilot.theme", "light"));
@@ -218,7 +199,9 @@ test.describe("tap through", () => {
     await expect(page.getByTestId("sidebar")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
     await noContrastIssues(page, "desktop today");
-    await page.screenshot({ path: `${shots}/desktop_today_light.png` });
+    const first = await page.getByTestId("today-list").locator(":scope > li").nth(0).boundingBox();
+    const second = await page.getByTestId("today-list").locator(":scope > li").nth(1).boundingBox();
+    expect(second && first && second.x > first.x + 40).toBe(true);
     expect(errors, errors.join("\n")).toEqual([]);
   });
 });

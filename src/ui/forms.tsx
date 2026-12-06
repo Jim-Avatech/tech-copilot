@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Account, Address, Contact, ContactRole, Property } from "../crm/types";
-import { contactRoleLabel, jobStatusLabel, priorityLabel } from "../crm/labels";
+import { contactRoleLabel, jobStatusLabel, priorityLabel, tagLabel } from "../crm/labels";
 import { jobTypeLabel } from "../logic/format";
 import { createJob } from "../model/job";
 import type { Job, JobStatus, JobType, Priority } from "../model/types";
@@ -66,7 +66,7 @@ export function AccountForm({ existing, back }: { existing?: Account; back: stri
   const [type, setType] = useState(existing?.type ?? "residential");
   const [address, setAddress] = useState<Address>(existing?.billingAddress ?? emptyAddress());
   const [notes, setNotes] = useState(existing?.notes ?? "");
-  const [tags, setTags] = useState(existing?.tags.join(", ") ?? "");
+  const [tags, setTags] = useState(existing?.tags.map(tagLabel).join(", ") ?? "");
   const [error, setError] = useState("");
 
   return (

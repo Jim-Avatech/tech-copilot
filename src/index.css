@@ -135,4 +135,12 @@
   button, a, input, textarea, select {
     touch-action: manipulation;
   }
+  [data-sonner-toast] {
+    background: var(--popover);
+    color: var(--popover-foreground);
+    border-color: var(--border);
+  }
+  [data-sonner-toast] [data-title] {
+    color: var(--popover-foreground);
+  }
 }

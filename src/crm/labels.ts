@@ -64,10 +64,45 @@ export function priorityLabel(priority: Priority): string {
   }
 }
 
-export function formatAddress(address: { line1: string; line2: string; city: string; region: string; postalCode: string }): string {
+export function tagLabel(tag: string): string {
+  const known: Record<string, string> = {
+    "maintenance-plan": "Maintenance plan",
+    residential: "Residential",
+    commercial: "Commercial",
+    landlord: "Landlord",
+    install: "Install",
+  };
+  return known[tag] ?? tag.replace(/[-_]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+export function eventTypeLabel(type: string): string {
+  const known: Record<string, string> = {
+    "account.created": "Customer added",
+    "appointment.scheduled": "Visit scheduled",
+    "appointment.completed": "Visit finished",
+    "appointment.onsite": "Arrived",
+    "equipment.recorded": "Equipment on file",
+    "equipment.saved": "Nameplate saved",
+    "job.started": "Visit started",
+    "job.completed": "Job completed",
+    "job.visit_ended": "Visit ended",
+    "note.added": "Note",
+    "transcript.segment": "What was said",
+    "agent.spoke": "Copilot reply",
+  };
+  return known[type] ?? type.replace(/[._]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+export function addressParts(address: { line1: string; line2: string; city: string; region: string; postalCode: string }): { street: string; locality: string } {
+  const street = [address.line1, address.line2].filter(Boolean).join(", ");
   const cityLine = [address.city, address.region].filter(Boolean).join(", ");
-  const withPostal = [cityLine, address.postalCode].filter(Boolean).join(" ");
-  return [address.line1, address.line2, withPostal].filter(Boolean).join(", ");
+  const locality = [cityLine, address.postalCode].filter(Boolean).join(" ");
+  return { street, locality };
+}
+
+export function formatAddress(address: { line1: string; line2: string; city: string; region: string; postalCode: string }): string {
+  const { street, locality } = addressParts(address);
+  return [street, locality].filter(Boolean).join(", ");
 }
 
 export function telHref(number: string): string {

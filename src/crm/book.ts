@@ -443,8 +443,13 @@ export function prepareDatabase(existing: Database, legacy: unknown[], now: Date
   let next = existing.meta.migratedV1 ? existing : migrateV1Jobs(existing, legacy);
   if (!existing.meta.migratedV1 && legacy.length === 0) next = { ...next, meta: { ...next.meta, migratedV1: true } };
   if (!next.meta.seeded) next = withSeed(next, now);
-  if ((next.events ?? []).length === 0 && next.accounts.some((account) => account.seed)) {
-    next = { ...next, events: seedHistory(next) };
+  if (next.accounts.some((account) => account.seed)) {
+    const current = next.events ?? [];
+    const seeded = current.filter((event) => event.seed);
+    const hasStory = seeded.some((event) => event.type === "appointment.scheduled" || event.type === "note.added");
+    if (!hasStory) {
+      next = { ...next, events: [...current.filter((event) => !event.seed), ...seedHistory(next)] };
+    }
   }
   return next;
 }

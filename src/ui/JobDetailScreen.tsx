@@ -1,6 +1,7 @@
 import { appointmentsForJob } from "../crm/book";
-import { formatWindow } from "../crm/dates";
-import { appointmentStatusLabel, contactRoleLabel, formatAddress, jobStatusLabel, priorityLabel, smsHref, telHref } from "../crm/labels";
+import { formatVisit } from "../crm/dates";
+import { appointmentStatusLabel, contactRoleLabel, jobStatusLabel, priorityLabel, smsHref, telHref } from "../crm/labels";
+import { AddressText } from "./address";
 import { jobTypeLabel } from "../logic/format";
 import { useSession } from "../session/Session";
 import { RecordActivity } from "./ActivityScreen";
@@ -43,7 +44,7 @@ export function JobDetailScreen({ id }: { id: string }) {
       <p className="text-sm">{job.problem || "No problem description yet."}</p>
       {property ? (
         <a href={`#/property/${property.id}`} className="text-sm font-medium text-foreground underline-offset-4 hover:underline">
-          {property.name} · {formatAddress(property.address)}
+          {property.name} · <AddressText address={property.address} />
         </a>
       ) : null}
       {contact ? (
@@ -81,7 +82,7 @@ export function JobDetailScreen({ id }: { id: string }) {
           <li key={appointment.id}>
             <Card className="gap-2 p-4">
               <p className="font-medium">
-                {appointment.date} · {formatWindow(appointment.windowStart, appointment.windowEnd)}
+                {formatVisit(appointment.date, appointment.windowStart, appointment.windowEnd)}
               </p>
               <p className="text-sm text-muted-foreground">
                 {appointment.tech} · {appointmentStatusLabel(appointment.status)}
