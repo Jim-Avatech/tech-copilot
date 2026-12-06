@@ -90,7 +90,7 @@ export function formatClock(iso: string): string {
   return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-export function jobTypeLabel(type: "diagnostic" | "maintenance" | "install"): string {
+export function jobTypeLabel(type: "diagnostic" | "maintenance" | "install" | "other"): string {
   switch (type) {
     case "diagnostic":
       return "Diagnostic";
@@ -98,5 +98,7 @@ export function jobTypeLabel(type: "diagnostic" | "maintenance" | "install"): st
       return "Maintenance";
     case "install":
       return "Install";
+    case "other":
+      return "Other";
   }
 }

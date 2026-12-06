@@ -4,17 +4,19 @@ Hands-free job log for residential furnace and AC work. It is a phone web app: s
 
 Live app: <https://jim-avatech.github.io/tech-copilot/>
 
-Jobs stay on the device (browser `localStorage`) and export as JSON (`schemaVersion: 1`) so a later version can sync them.
+The field book — accounts, contacts, properties, equipment, jobs, and appointments — lives in IndexedDB on the device. Copilot logs hang off the job. The tables are documented in [docs/data-model.md](docs/data-model.md) so they can move to Postgres later. Settings can export or import the whole book, and reset the built-in demo customers. A v1 copilot-only job list is imported once and kept.
 
 ## On a phone
 
 1. Open the URL in Safari or Chrome. Add it to the Home Screen if you want it full screen.
-2. Optional: Settings → paste a free [Gemini API key](https://aistudio.google.com/apikey). The key never leaves this browser. Free-tier requests may be used by Google, so try it on non-customer jobs first.
-3. Pick Diagnostic, Maintenance, or Install and tap **Start job**. The mic listens, restarts after silence, and the screen stays awake while the job is active.
+2. **Today** lists the day's appointments. Tap **Start** to open the copilot for that visit. **Unscheduled job** and **Try a demo job** are still there.
+3. Optional: Settings → paste a free [Gemini API key](https://aistudio.google.com/apikey). The key never leaves this browser. Free-tier requests may be used by Google, so try it on non-customer jobs first.
 4. Say readings out loud (temperatures, pressures, amps, volts, superheat, subcool, static, flame microamps). The log keeps the raw transcript and a structured timeline.
-5. Tap **Nameplate** and photograph the data plate. Brand, model, serial, and a decoded date when the serial scheme is known show up with typical failure points and a checklist. Anything inferred is marked **Interpreted**.
+5. Tap **Nameplate** and photograph the data plate. Specs, typical failure points, and a checklist show up. Anything inferred is marked **Interpreted**. The unit is saved on that property.
 6. Ask a short question (“what should flame current be”, “what’s the next step”). The answer is on screen and spoken.
-7. **End** builds the summary. Copy, share, or export JSON. Reopen it from Recent.
+7. **End** builds the summary. Copy, share, or export. The job stays on the customer's account.
+
+Customers is searchable by name, phone, or address. Schedule is a day or week list.
 
 **Try a demo job** plays a scripted no-heat call (fouled flame sensor) with no microphone and no API key.
 

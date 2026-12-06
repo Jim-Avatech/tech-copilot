@@ -1,8 +1,10 @@
-export const SCHEMA_VERSION = 1 as const;
+export const SCHEMA_VERSION = 2 as const;
 
-export type JobType = "diagnostic" | "maintenance" | "install";
+export type JobType = "diagnostic" | "maintenance" | "install" | "other";
 
-export type JobStatus = "active" | "completed";
+export type JobStatus = "new" | "scheduled" | "in_progress" | "on_hold" | "completed" | "canceled";
+
+export type Priority = "low" | "normal" | "high" | "emergency";
 
 export type Severity = "info" | "watch" | "fault";
 
@@ -156,6 +158,15 @@ export interface Job {
   equipment: Equipment | null;
   card: EquipmentCard | null;
   summary: JobSummary | null;
+  /** Customer account. Null for a v1 import or an unscheduled visit. */
+  accountId: string | null;
+  propertyId: string | null;
+  contactId: string | null;
+  priority: Priority;
+  problem: string;
+  createdAt: string;
+  /** True when the row came from the built-in demo book and can be reset. */
+  seed: boolean;
 }
 
 export type TimelineItem =

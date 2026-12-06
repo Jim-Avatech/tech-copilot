@@ -25,11 +25,11 @@ export function HistoryScreen() {
         <ul className="job-list padded-list">
           {jobs.map((job) => (
             <li key={job.id} className="history-row">
-              <a href={job.status === "completed" ? `#/summary/${job.id}` : `#/job/${job.id}`}>
+              <a href={job.status === "in_progress" ? `#/job/${job.id}` : `#/work/${job.id}`}>
                 <span className="job-title">{jobTitle(job)}</span>
                 <span className="job-meta">
                   {jobTypeLabel(job.type)}
-                  {job.demo ? " · Demo" : ""} · {job.status === "active" ? "In progress" : formatWhen(job.endedAt ?? job.updatedAt)}
+                  {job.demo ? " · Demo" : ""} · {job.status === "in_progress" ? "In progress" : formatWhen(job.endedAt ?? job.updatedAt)}
                 </span>
               </a>
               {pending === job.id ? (

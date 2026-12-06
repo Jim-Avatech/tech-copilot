@@ -405,6 +405,45 @@ input[type="password"], .composer input {
 .summary-title { margin: 0; font-size: 1.4rem; font-weight: 800; letter-spacing: -0.03em; }
 .customer-notes { padding: 14px; background: #102018; border-color: rgba(61, 214, 140, 0.35); }
 .customer-notes h2 { color: var(--green); }
+.search, .field-block input, .field-block select, .field-block textarea {
+  width: 100%;
+  min-height: 52px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--sunken);
+  color: var(--text);
+  padding: 10px 12px;
+  font-size: 16px;
+}
+.field-block { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 0.85rem; font-weight: 800; }
+.field-block textarea { min-height: 96px; }
+.appt { display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: 18px; background: var(--raise); border: 1px solid var(--line); list-style: none; }
+.appt h2 { margin: 0; font-size: 1.25rem; }
+.appt-top, .day-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.appt time { font-family: "IBM Plex Mono", ui-monospace, monospace; color: var(--amber-2); font-weight: 700; }
+.day-label { margin: 8px 0 0; font-size: 0.95rem; }
+.pill { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border-radius: 999px; background: #243140; color: var(--blue); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; width: fit-content; }
+.pill.on_site, .pill.in_progress { background: #123226; color: var(--green); }
+.pill.done, .pill.completed, .pill.canceled { background: #1c2430; color: var(--muted); }
+.pill.high, .pill.emergency { background: #3a2218; color: #ffb49a; }
+.mono { font-family: "IBM Plex Mono", ui-monospace, monospace; }
+.event-list { margin: 6px 0 0; padding-left: 1.1rem; color: var(--muted); }
+.tabbar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid var(--line);
+  background: #0c1014;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.tabbar a {
+  min-height: 56px;
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+  color: var(--muted);
+  font-weight: 800;
+}
+.tabbar a[aria-current="page"] { color: var(--amber); }
 .toast {
   position: fixed;
   left: 50%;

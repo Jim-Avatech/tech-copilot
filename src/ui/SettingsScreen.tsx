@@ -1,8 +1,13 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { clearApiKey, getApiKey, setApiKey } from "../model/storage";
+import { useSession } from "../session/Session";
 import { BackIcon } from "./icons";
+import { downloadJson } from "./share";
 
 export function SettingsScreen() {
+  const { exportAll, importAll, resetDemo } = useSession();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [draft, setDraft] = useState("");
   const [saved, setSaved] = useState(() => Boolean(getApiKey()));
   const [message, setMessage] = useState<string | null>(null);
@@ -85,6 +90,56 @@ export function SettingsScreen() {
             )}
           </div>
           {message && <p className="help">{message}</p>}
+        </section>
+
+        <section className="card">
+          <h2>Book on this phone</h2>
+          <p className="help">Customers, properties, jobs, and copilot logs stay in this browser. Reset only replaces the built-in demo customers.</p>
+          <button
+            type="button"
+            className="btn-ghost slim"
+            data-testid="export-data"
+            onClick={() => downloadJson(`tech-copilot-book.json`, JSON.parse(exportAll()) as unknown)}
+          >
+            Export all data
+          </button>
+          <button type="button" className="btn-ghost slim" onClick={() => fileRef.current?.click()}>
+            Import JSON
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              void file.text().then((text) => {
+                try {
+                  const error = importAll(JSON.parse(text));
+                  setMessage(error ?? "Book replaced from the file.");
+                } catch {
+                  setMessage("That file isn't JSON.");
+                }
+              });
+            }}
+          />
+          <button
+            type="button"
+            className="btn-ghost slim"
+            data-testid="reset-demo"
+            onClick={() => {
+              if (!confirmReset) {
+                setConfirmReset(true);
+                return;
+              }
+              resetDemo();
+              setConfirmReset(false);
+              setMessage("Demo customers restored. Jobs you created are still here.");
+            }}
+          >
+            {confirmReset ? "Confirm reset demo data" : "Reset demo data"}
+          </button>
         </section>
 
         <section className="card">

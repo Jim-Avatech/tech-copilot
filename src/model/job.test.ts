@@ -38,7 +38,7 @@ describe("job model", () => {
       },
     };
     const exported = JSON.parse(JSON.stringify(jobToExport(pictured))) as { equipment: Record<string, unknown>; schemaVersion: number };
-    expect(exported.schemaVersion).toBe(1);
+    expect(exported.schemaVersion).toBe(2);
     expect(exported.equipment.photoThumb).toBeUndefined();
     expect(exported.equipment.photoCaptured).toBe(true);
     expect(exported.equipment.brand).toBe("Carrier");

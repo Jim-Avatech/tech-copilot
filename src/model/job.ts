@@ -16,18 +16,22 @@ import type {
 } from "./types";
 import { SCHEMA_VERSION } from "./types";
 
-export function createJob(type: JobType, opts?: { demo?: boolean; now?: string; id?: string }): Job {
+export function createJob(
+  type: JobType,
+  opts?: { demo?: boolean; now?: string; id?: string; status?: Job["status"] },
+): Job {
   const now = opts?.now ?? new Date().toISOString();
   return {
     schemaVersion: SCHEMA_VERSION,
     id: opts?.id ?? crypto.randomUUID(),
     type,
-    status: "active",
+    status: opts?.status ?? "in_progress",
     demo: Boolean(opts?.demo),
     demoBeat: 0,
     startedAt: now,
     endedAt: null,
     updatedAt: now,
+    createdAt: now,
     nextOrder: 1,
     transcript: [],
     findings: [],
@@ -38,6 +42,12 @@ export function createJob(type: JobType, opts?: { demo?: boolean; now?: string; 
     equipment: null,
     card: null,
     summary: null,
+    accountId: null,
+    propertyId: null,
+    contactId: null,
+    priority: "normal",
+    problem: "",
+    seed: false,
   };
 }
 
@@ -57,7 +67,7 @@ export interface AppliedUtterance {
 
 export function applyUtterance(job: Job, text: string, at: string): AppliedUtterance {
   const cleaned = text.replace(/\s+/g, " ").trim();
-  if (!cleaned || job.status !== "active") return { job, question: null };
+  if (!cleaned || job.status !== "in_progress") return { job, question: null };
   const lastTech = [...job.transcript].reverse().find((segment) => segment.speaker === "tech");
   if (lastTech && lastTech.text === cleaned) {
     const delta = new Date(at).getTime() - new Date(lastTech.at).getTime();
@@ -147,7 +157,7 @@ function deriveRise(measurements: Measurement[], take: () => Slot, at: string, r
 }
 
 export function appendAnswer(job: Job, question: string, answer: string, source: AnswerSource, at: string): Job {
-  if (job.status !== "active") return job;
+  if (job.status !== "in_progress") return job;
   let cursor = job.nextOrder;
   const qaSlot = cursor++;
   const saySlot = cursor++;
@@ -247,8 +257,48 @@ export function jobToExport(job: Job): Record<string, unknown> {
   return { ...job, equipment };
 }
 
+const JOB_STATUSES = new Set([
+  "active",
+  "new",
+  "scheduled",
+  "in_progress",
+  "on_hold",
+  "completed",
+  "canceled",
+]);
+
+/** Accepts a v1 copilot job or a v2 CRM job. v1 rows are normalized before use. */
 export function isJob(value: unknown): value is Job {
   if (!value || typeof value !== "object") return false;
-  const record = value as Partial<Job>;
-  return record.schemaVersion === SCHEMA_VERSION && typeof record.id === "string" && (record.status === "active" || record.status === "completed");
+  const record = value as { schemaVersion?: number; id?: unknown; status?: string; transcript?: unknown; findings?: unknown; measurements?: unknown; parts?: unknown; actions?: unknown; qa?: unknown };
+  const versionOk = record.schemaVersion === 1 || record.schemaVersion === SCHEMA_VERSION;
+  return (
+    versionOk &&
+    typeof record.id === "string" &&
+    typeof record.status === "string" &&
+    JOB_STATUSES.has(record.status) &&
+    Array.isArray(record.transcript) &&
+    Array.isArray(record.findings) &&
+    Array.isArray(record.measurements) &&
+    Array.isArray(record.parts) &&
+    Array.isArray(record.actions) &&
+    Array.isArray(record.qa)
+  );
+}
+
+export function normalizeJob(value: Job): Job {
+  const raw = value as Omit<Job, "status"> & { status: string; accountId?: string | null; createdAt?: string };
+  const mapped = raw.status === "active" ? "in_progress" : raw.status;
+  return {
+    ...raw,
+    accountId: raw.accountId ?? null,
+    propertyId: raw.propertyId ?? null,
+    contactId: raw.contactId ?? null,
+    priority: raw.priority ?? "normal",
+    problem: raw.problem ?? "",
+    seed: raw.seed ?? false,
+    createdAt: raw.createdAt || raw.startedAt || raw.updatedAt,
+    status: mapped as Job["status"],
+    schemaVersion: SCHEMA_VERSION,
+  };
 }

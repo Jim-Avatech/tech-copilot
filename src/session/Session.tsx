@@ -2,11 +2,27 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { answerFromKnowledge, type AnswerContext } from "../logic/answer";
 import { DEMO_BEATS, beatPause } from "../logic/demo";
 import { buildEquipmentCard, demoEquipment, equipmentFromRead } from "../logic/nameplate";
-import { completeJob } from "../logic/summary";
 import { measurementSummary } from "../logic/format";
 import { appendAnswer, applyUtterance, attachEquipment, createJob, jobTitle, markDemoBeat } from "../model/job";
-import { getApiKey, loadJobs, saveJobs } from "../model/storage";
+import { getApiKey } from "../model/storage";
 import type { AnswerSource, Job, JobType } from "../model/types";
+import {
+  beginAppointment,
+  emptyDatabase,
+  endVisit,
+  fromExport,
+  recordNameplate,
+  removeJob,
+  resetSeed,
+  saveAccount,
+  saveAppointment,
+  saveContact,
+  saveJobRecord,
+  saveProperty,
+  toExport,
+} from "../crm/book";
+import { loadDatabase, persistDatabase } from "../crm/idb";
+import type { Account, Appointment, Contact, Database, Property } from "../crm/types";
 import { preparePlatePhoto } from "../providers/image";
 import { createProviders } from "../providers";
 import { GeminiError } from "../providers/gemini";
@@ -24,9 +40,12 @@ export interface LivePhase {
 }
 
 interface SessionApi {
+  ready: boolean;
+  db: Database;
   jobs: Job[];
   phase: LivePhase | null;
   startJob: (type: JobType, demo?: boolean) => void;
+  startAppointment: (id: string) => void;
   focusJob: (id: string) => void;
   pauseMic: () => void;
   toggleMic: () => void;
@@ -36,6 +55,14 @@ interface SessionApi {
   useDemoPlate: (id: string) => void;
   readPlateFile: (id: string, file: File) => Promise<string | null>;
   dismissBanner: () => void;
+  saveAccount: (account: Account) => void;
+  saveContact: (contact: Contact) => void;
+  saveProperty: (property: Property) => void;
+  saveJob: (job: Job) => void;
+  saveAppointment: (appointment: Appointment) => void;
+  resetDemo: () => void;
+  exportAll: () => string;
+  importAll: (raw: unknown) => string | null;
 }
 
 const SessionContext = createContext<SessionApi | null>(null);
@@ -81,25 +108,54 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   if (!providers.current) providers.current = createProviders();
   const { stt, tts, llm } = providers.current;
 
-  const [jobs, setJobs] = useState<Job[]>(() => loadJobs());
+  const [db, setDb] = useState<Database>(() => emptyDatabase());
+  const [ready, setReady] = useState(false);
   const [phase, setPhase] = useState<LivePhase | null>(null);
-  const jobsRef = useRef(jobs);
+  const dbRef = useRef(db);
+  const jobsRef = useRef(db.jobs);
   const phaseRef = useRef(phase);
-  jobsRef.current = jobs;
+  dbRef.current = db;
+  jobsRef.current = db.jobs;
   phaseRef.current = phase;
   const chain = useRef(Promise.resolve());
 
-  useEffect(() => {
-    saveJobs(jobs);
-  }, [jobs]);
+  const commitDb = useCallback((next: Database) => {
+    const jobs = [...next.jobs].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const sorted = { ...next, jobs };
+    dbRef.current = sorted;
+    jobsRef.current = jobs;
+    setDb(sorted);
+    void persistDatabase(sorted).catch(() => undefined);
+  }, []);
 
-  const commit = useCallback((next: Job) => {
-    const all = jobsRef.current.some((job) => job.id === next.id)
-      ? jobsRef.current.map((job) => (job.id === next.id ? next : job))
-      : [next, ...jobsRef.current];
-    const sorted = [...all].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    jobsRef.current = sorted;
-    setJobs(sorted);
+  const commit = useCallback(
+    (next: Job) => {
+      const current = dbRef.current;
+      const jobs = current.jobs.some((job) => job.id === next.id)
+        ? current.jobs.map((job) => (job.id === next.id ? next : job))
+        : [next, ...current.jobs];
+      commitDb({ ...current, jobs });
+    },
+    [commitDb],
+  );
+
+  useEffect(() => {
+    let cancel = false;
+    void loadDatabase()
+      .then((loaded) => {
+        if (cancel) return;
+        dbRef.current = loaded;
+        jobsRef.current = loaded.jobs;
+        setDb(loaded);
+        setReady(true);
+      })
+      .catch(() => {
+        if (cancel) return;
+        setReady(true);
+      });
+    return () => {
+      cancel = true;
+    };
   }, []);
 
   const enqueue = useCallback(<T,>(task: () => Promise<T> | T): Promise<T> => {
@@ -145,13 +201,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const live = phaseRef.current;
     const micOn = Boolean(live && live.jobId === jobId && live.micOn);
     if (micOn) stt.resume();
-    const stillDemo = jobsRef.current.some((job) => job.id === jobId && job.demo && job.status === "active" && job.demoBeat < DEMO_BEATS.length);
+    const stillDemo = jobsRef.current.some((job) => job.id === jobId && job.demo && job.status === "in_progress" && job.demoBeat < DEMO_BEATS.length);
     patchPhase(jobId, { mode: micOn || stillDemo ? "listening" : "mic-off" });
   }
 
   async function ingest(jobId: string, text: string) {
     const current = jobsRef.current.find((job) => job.id === jobId);
-    if (!current || current.status !== "active") return;
+    if (!current || current.status !== "in_progress") return;
     const at = new Date().toISOString();
     const applied = applyUtterance(current, text, at);
     let next = applied.job;
@@ -174,36 +230,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     }
     const latest = jobsRef.current.find((job) => job.id === jobId);
-    if (!latest || latest.status !== "active") return;
+    if (!latest || latest.status !== "in_progress") return;
     commit(appendAnswer(latest, applied.question, answer, source, new Date().toISOString()));
     await speakAnswer(jobId, answer);
   }
 
-  const startJob = useCallback(
-    (type: JobType, demo = false) => {
-      const job = createJob(type, { demo });
-      commit(job);
+  const armJob = useCallback(
+    (job: Job) => {
       const speechSupported = stt.isSupported();
       tts.unlock();
-      if (demo) {
-        setPhase({
-          jobId: job.id,
-          mode: "listening",
-          partial: "",
-          banner: null,
-          micOn: false,
-          speechSupported,
-        });
+      if (job.demo) {
+        setPhase({ jobId: job.id, mode: "listening", partial: "", banner: null, micOn: false, speechSupported });
         void tts.speak("Demo job. Playing a no-heat call.");
       } else if (speechSupported) {
-        setPhase({
-          jobId: job.id,
-          mode: "listening",
-          partial: "",
-          banner: null,
-          micOn: true,
-          speechSupported: true,
-        });
+        setPhase({ jobId: job.id, mode: "listening", partial: "", banner: null, micOn: true, speechSupported: true });
         beginStt(job.id);
       } else {
         setPhase({
@@ -217,13 +257,34 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
       window.location.hash = `#/job/${job.id}`;
     },
-    [beginStt, commit, stt, tts],
+    [beginStt, stt, tts],
+  );
+
+  const startJob = useCallback(
+    (type: JobType, demo = false) => {
+      const job = createJob(type, { demo });
+      commit(job);
+      armJob(job);
+    },
+    [armJob, commit],
+  );
+
+  const startAppointment = useCallback(
+    (id: string) => {
+      const result = beginAppointment(dbRef.current, id, new Date().toISOString());
+      if (!result.jobId) return;
+      commitDb(result.db);
+      const job = result.db.jobs.find((item) => item.id === result.jobId);
+      if (!job) return;
+      armJob(job);
+    },
+    [armJob, commitDb],
   );
 
   const focusJob = useCallback(
     (id: string) => {
       const job = jobsRef.current.find((item) => item.id === id);
-      if (!job || job.status !== "active") return;
+      if (!job || job.status !== "in_progress") return;
       if (phaseRef.current?.jobId === id) return;
       setPhase({
         jobId: id,
@@ -292,14 +353,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       stt.stop();
       tts.cancel();
       void enqueue(() => {
-        const current = jobsRef.current.find((job) => job.id === id);
-        if (!current) return;
-        commit(current.status === "completed" ? current : completeJob(current, new Date().toISOString()));
+        commitDb(endVisit(dbRef.current, id, new Date().toISOString()));
       });
       setPhase((prev) => (prev?.jobId === id ? null : prev));
       window.location.hash = `#/summary/${id}`;
     },
-    [commit, enqueue, stt, tts],
+    [commitDb, enqueue, stt, tts],
   );
 
   const deleteJob = useCallback((id: string) => {
@@ -308,19 +367,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       tts.cancel();
       setPhase(null);
     }
-    const next = jobsRef.current.filter((job) => job.id !== id);
-    jobsRef.current = next;
-    setJobs(next);
-  }, [stt, tts]);
+    commitDb(removeJob(dbRef.current, id));
+  }, [commitDb, stt, tts]);
 
   const useDemoPlate = useCallback(
     (id: string) => {
       const current = jobsRef.current.find((job) => job.id === id);
       if (!current) return;
+      const at = new Date().toISOString();
       const equipment = demoEquipment();
-      commit(attachEquipment(current, equipment, buildEquipmentCard(equipment, current.type), new Date().toISOString()));
+      const job = attachEquipment(current, equipment, buildEquipmentCard(equipment, current.type), at);
+      commitDb(recordNameplate(dbRef.current, job, at));
     },
-    [commit],
+    [commitDb],
   );
 
   const readPlateFile = useCallback(
@@ -333,9 +392,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         try {
           const photo = await preparePlatePhoto(file);
           const read = await llm.readNameplate({ imageBase64: photo.base64, mimeType: "image/jpeg", jobType: current.type });
+          const at = new Date().toISOString();
           const equipment = equipmentFromRead(read, photo.thumb);
           const latest = jobsRef.current.find((job) => job.id === id) ?? current;
-          commit(attachEquipment(latest, equipment, buildEquipmentCard(equipment, latest.type), new Date().toISOString()));
+          const job = attachEquipment(latest, equipment, buildEquipmentCard(equipment, latest.type), at);
+          commitDb(recordNameplate(dbRef.current, job, at));
           const micOn = Boolean(phaseRef.current?.jobId === id && phaseRef.current.micOn);
           patchPhase(id, { mode: micOn ? "listening" : "mic-off", banner: null });
           return null;
@@ -355,7 +416,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           return message;
         }
       }),
-    [commit, enqueue, llm, patchPhase],
+    [commitDb, enqueue, llm, patchPhase],
   );
 
   const dismissBanner = useCallback(() => {
@@ -366,7 +427,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const id = phase?.jobId;
     if (!id) return;
     const job = jobsRef.current.find((item) => item.id === id);
-    if (!job?.demo || job.status !== "active" || job.demoBeat >= DEMO_BEATS.length) return;
+    if (!job?.demo || job.status !== "in_progress" || job.demoBeat >= DEMO_BEATS.length) return;
     let cancelled = false;
     const run = async () => {
       let index = job.demoBeat;
@@ -379,7 +440,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await enqueue(async () => {
           if (cancelled) return;
           const current = jobsRef.current.find((item) => item.id === id);
-          if (!current || current.status !== "active" || current.demoBeat !== beatIndex) return;
+          if (!current || current.status !== "in_progress" || current.demoBeat !== beatIndex) return;
           const at = new Date().toISOString();
           const applied = applyUtterance(current, beat.text, at);
           let next = markDemoBeat(applied.job, beatIndex + 1);
@@ -411,7 +472,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [phase?.jobId]);
 
   const activeId =
-    phase?.jobId && jobs.some((job) => job.id === phase.jobId && job.status === "active") ? phase.jobId : null;
+    phase?.jobId && db.jobs.some((job) => job.id === phase.jobId && job.status === "in_progress") ? phase.jobId : null;
 
   useEffect(() => {
     if (!activeId || !("wakeLock" in navigator)) return;
@@ -440,11 +501,31 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [activeId]);
 
+  const saveAccountRow = useCallback((account: Account) => commitDb(saveAccount(dbRef.current, account)), [commitDb]);
+  const saveContactRow = useCallback((contact: Contact) => commitDb(saveContact(dbRef.current, contact)), [commitDb]);
+  const savePropertyRow = useCallback((property: Property) => commitDb(saveProperty(dbRef.current, property)), [commitDb]);
+  const saveJobRow = useCallback((job: Job) => commitDb(saveJobRecord(dbRef.current, job)), [commitDb]);
+  const saveAppointmentRow = useCallback((appointment: Appointment) => commitDb(saveAppointment(dbRef.current, appointment)), [commitDb]);
+  const resetDemo = useCallback(() => commitDb(resetSeed(dbRef.current, new Date())), [commitDb]);
+  const exportAll = useCallback(() => JSON.stringify(toExport(dbRef.current, new Date().toISOString()), null, 2), []);
+  const importAll = useCallback(
+    (raw: unknown) => {
+      const parsed = fromExport(raw);
+      if (!parsed) return "That file isn't a Tech Copilot export.";
+      commitDb(parsed);
+      return null;
+    },
+    [commitDb],
+  );
+
   const api = useMemo<SessionApi>(
     () => ({
-      jobs,
+      ready,
+      db,
+      jobs: db.jobs,
       phase,
       startJob,
+      startAppointment,
       focusJob,
       pauseMic,
       toggleMic,
@@ -454,8 +535,39 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       useDemoPlate,
       readPlateFile,
       dismissBanner,
+      saveAccount: saveAccountRow,
+      saveContact: saveContactRow,
+      saveProperty: savePropertyRow,
+      saveJob: saveJobRow,
+      saveAppointment: saveAppointmentRow,
+      resetDemo,
+      exportAll,
+      importAll,
     }),
-    [jobs, phase, startJob, focusJob, pauseMic, toggleMic, submitText, endJob, deleteJob, useDemoPlate, readPlateFile, dismissBanner],
+    [
+      ready,
+      db,
+      phase,
+      startJob,
+      startAppointment,
+      focusJob,
+      pauseMic,
+      toggleMic,
+      submitText,
+      endJob,
+      deleteJob,
+      useDemoPlate,
+      readPlateFile,
+      dismissBanner,
+      saveAccountRow,
+      saveContactRow,
+      savePropertyRow,
+      saveJobRow,
+      saveAppointmentRow,
+      resetDemo,
+      exportAll,
+      importAll,
+    ],
   );
 
   return <SessionContext.Provider value={api}>{children}</SessionContext.Provider>;
