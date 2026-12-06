@@ -4,6 +4,7 @@ import { formatVisit, localDate } from "../crm/dates";
 import { formatAddress } from "../crm/labels";
 import { isUndone } from "../crm/events";
 import { inferJob, type GeoPoint } from "../logic/context";
+import { formatMeasurementValue, measurementHint } from "../logic/format";
 import { specForPrompt, type UiSpec } from "../logic/genui";
 import { buildJobSummary } from "../logic/summary";
 import { useSession } from "../session/Session";
@@ -26,6 +27,7 @@ export function AgentScreen() {
   const [position, setPosition] = useState<GeoPoint | null>(null);
   const [started, setStarted] = useState(false);
   const seen = useRef(new Set<string>());
+  const checksRef = useRef<string[]>([]);
   const endRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const job = jobs.find((item) => item.id === (phase?.jobId ?? forced)) ?? null;
@@ -48,30 +50,36 @@ export function AgentScreen() {
       .filter((item) => item.date === today && item.status !== "canceled")
       .sort((a, b) => a.windowStart.localeCompare(b.windowStart));
     const open = visits.filter((item) => item.status === "scheduled" || item.status === "on_site");
-    const lines = visits.map((item) => {
-      const related = db.jobs.find((job) => job.id === item.jobId);
-      const account = db.accounts.find((entry) => entry.id === related?.accountId);
-      const property = db.properties.find((entry) => entry.id === related?.propertyId);
-      return `${formatVisit(item.date, item.windowStart, item.windowEnd)} · ${account?.name ?? "Open"} — ${related?.problem ?? "Visit"}${property?.accessNotes ? ` Access: ${property.accessNotes}` : ""}`;
-    });
     const first = open[0];
     const firstJob = db.jobs.find((item) => item.id === first?.jobId);
     const firstAccount = db.accounts.find((item) => item.id === firstJob?.accountId);
     const firstProperty = db.properties.find((item) => item.id === firstJob?.propertyId);
-    const nextLine = first
-      ? `${formatVisit(first.date, first.windowStart, first.windowEnd)} · ${firstAccount?.name ?? "Open"} — ${firstJob?.problem ?? "Visit"}${firstProperty?.accessNotes ? ` Access: ${firstProperty.accessNotes}` : ""}`
-      : "Nothing else today.";
-    const morning = new Date().getHours() < 12;
-    setItems([
+    const hour = new Date().getHours();
+    const hello = hour < 12 ? "Good morning." : hour < 17 ? "Good afternoon." : "Good evening.";
+    const next: Item[] = [
       {
         id: nid(),
         type: "text",
         from: "agent",
-        text: morning
-          ? `Here's the book for today.\n${lines.join("\n") || "Nothing is scheduled."}\n\nWant to get started at the first one?`
-          : `Next up:\n${nextLine}\n\nWant to get started on the next one?`,
+        text: first ? `${hello} Here's the next stop.` : `${hello} Nothing is scheduled today.`,
       },
-      {
+    ];
+    if (first) {
+      next.push({
+        id: nid(),
+        type: "spec",
+        spec: {
+          type: "record",
+          id: "next-stop",
+          title: firstAccount?.name ?? "Next stop",
+          lines: [
+            { label: "Window", value: formatVisit(first.date, first.windowStart, first.windowEnd) },
+            { label: "Complaint", value: firstJob?.problem ?? "Visit" },
+            ...(firstProperty?.accessNotes ? [{ label: "Access", value: firstProperty.accessNotes }] : []),
+          ],
+        },
+      });
+      next.push({
         id: nid(),
         type: "spec",
         spec: {
@@ -84,17 +92,24 @@ export function AgentScreen() {
             return { id: `go:${item.id}`, label: `${account?.name ?? "Job"} · ${item.windowStart}` };
           }),
         },
-      },
-    ]);
+      });
+    }
+    setItems(next);
     fieldRef.current?.focus();
   }, [db, started]);
 
   useEffect(() => {
-    for (const event of db.events ?? []) {
-      if (event.type !== "reading.logged" || seen.current.has(event.id) || isUndone(db, event.id)) continue;
-      seen.current.add(event.id);
-      setItems((prev) => [...prev, { id: event.id, type: "receipt", eventId: event.id, text: event.summary }]);
-    }
+    setItems((prev) => {
+      const kept = prev.filter((item) => item.type !== "receipt" || !isUndone(db, item.eventId));
+      const additions: Item[] = [];
+      for (const event of db.events ?? []) {
+        if (event.type !== "reading.logged" || seen.current.has(event.id) || isUndone(db, event.id)) continue;
+        seen.current.add(event.id);
+        additions.push({ id: event.id, type: "receipt", eventId: event.id, text: event.summary });
+      }
+      if (!additions.length && kept.length === prev.length) return prev;
+      return [...kept, ...additions];
+    });
   }, [db]);
 
   useEffect(() => {
@@ -124,12 +139,31 @@ export function AgentScreen() {
       onSite(token.slice(7));
       return;
     }
+    if (token.startsWith("Checked:") || token.startsWith("Unchecked:")) {
+      const on = token.startsWith("Checked:");
+      const label = token.slice(token.indexOf(":") + 1).trim();
+      checksRef.current = on ? [...checksRef.current.filter((item) => item !== label), label] : checksRef.current.filter((item) => item !== label);
+      return;
+    }
     if (token === "wrap") {
       if (!job) return;
-      const notes = wrapVisit(job.id);
-      const summary = buildJobSummary(db.jobs.find((item) => item.id === job.id) ?? job);
-      say("agent", `Paperwork is in. ${notes}`);
-      show({ type: "card", id: "wrap", title: "Wrap-up", body: [summary.equipment, ...summary.findings, ...summary.measurements, ...summary.workDone, summary.customerNotes].filter(Boolean).join("\n") });
+      const summary = buildJobSummary(job);
+      const flame = [...job.measurements].reverse().find((item) => item.kind === "flame_current");
+      const hint = flame ? measurementHint(flame) : null;
+      wrapVisit(job.id);
+      say("agent", "Here's the wrap-up.");
+      show({
+        type: "record",
+        id: "wrap-summary",
+        title: "Wrap-up",
+        lines: [
+          { label: "Complaint", value: job.problem || "Not written down" },
+          ...(flame ? [{ label: "Flame sensor", value: `${formatMeasurementValue(flame)}${hint === "Low" || hint === "High" ? `, ${hint.toLowerCase()} vs typical` : ""}` }] : []),
+          { label: "Checklist", value: checksRef.current.length ? checksRef.current.join("; ") : "Nothing checked off" },
+          { label: "Customer note", value: summary.customerNotes },
+        ],
+      });
+      if (!job.equipment) say("agent", "Want to snap the nameplate before you go?");
       return;
     }
     await send(token);
@@ -180,7 +214,6 @@ export function AgentScreen() {
     }
     if (phase?.jobId) {
       submitText(text);
-      say("agent", "Logged.");
       return;
     }
     say("agent", "Tell me which job, or pick one above, and I'll take it from there.");
@@ -203,8 +236,8 @@ export function AgentScreen() {
   };
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col" data-testid="agent-home">
-      <p className="truncate px-4 pt-3 text-xs text-muted-foreground" data-testid="context-label">{job || forced ? (context.status === "sure" ? context.label : "Confirming the job") : "Today's book"}</p>
+    <section className="flex h-full min-h-0 w-full flex-1 flex-col" data-testid="agent-home">
+      {job || forced ? <p className="truncate px-4 pt-3 text-xs text-muted-foreground" data-testid="context-label">{context.status === "sure" ? context.label : "Confirming the job"}</p> : null}
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4" data-testid="transcript">
         {items.map((item) => {
           if (item.type === "spec") return <GenView key={item.id} spec={item.spec} onEvent={(message) => void act(message)} />;
@@ -226,7 +259,7 @@ export function AgentScreen() {
       </div>
       <form
         data-testid="composer-dock"
-        className="flex items-end gap-2 border-t p-3 pb-[max(0.75rem,min(var(--safe-bottom),2.125rem))]"
+        className="mt-auto flex w-full shrink-0 items-end gap-2 border-t bg-background p-3 pb-[max(0.75rem,min(var(--safe-bottom),2.125rem))]"
         onSubmit={(event) => {
           event.preventDefault();
           void send(draft);

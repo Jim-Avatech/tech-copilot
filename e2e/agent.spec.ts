@@ -27,7 +27,10 @@ async function boot(page: Page, theme: "light" | "dark") {
   }, theme);
   await page.goto("/?fast=1");
   await expect(page.getByTestId("agent-home")).toBeVisible();
-  await expect(page.getByText(/Want to get started/i)).toBeVisible();
+  await expect(page.getByText(/Good (morning|afternoon|evening)/)).toBeVisible();
+  const dock = await page.getByTestId("composer-dock").boundingBox();
+  const viewport = page.viewportSize();
+  expect(dock && viewport && Math.abs(dock.y + dock.height - viewport.height) <= 2).toBeTruthy();
 }
 
 test.describe("agent morning", () => {
@@ -52,8 +55,8 @@ test.describe("agent morning", () => {
       await page.getByTestId("composer").fill("Flame sensor reading is 0.4 microamps");
       await page.getByTestId("composer-send").click();
       await expect(page.getByTestId("action-receipt")).toContainText(/0\.4/);
+      await expect(page.getByText("Logged.")).toHaveCount(0);
       if (testInfo.project.name === "chromium") await page.screenshot({ path: `${shots}/onsite_${theme}.png` });
-      await page.getByTestId("undo-receipt").click();
 
       await page.getByTestId("composer").fill("what's this customer's history");
       await page.getByTestId("composer-send").click();
@@ -64,13 +67,22 @@ test.describe("agent morning", () => {
       await page.getByTestId("composer-send").click();
       await expect(page.getByTestId("gen-hp-cool")).toBeVisible();
       await page.getByTestId("gen-hp-cool").getByRole("button").first().click();
-      await expect(page.getByText(/Checked:/)).toBeVisible();
+      await expect(page.getByTestId("gen-hp-cool").getByRole("button").first()).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByText("Logged.")).toHaveCount(0);
       if (testInfo.project.name === "chromium") await page.screenshot({ path: `${shots}/genui_${theme}.png` });
 
       await page.getByTestId("composer").fill("wrap up");
       await page.getByTestId("composer-send").click();
       await page.getByTestId("confirm-wrap").click();
-      await expect(page.getByText("Wrap-up")).toBeVisible();
+      await expect(page.getByTestId("gen-wrap-summary")).toContainText(/burners/);
+      await expect(page.getByTestId("gen-wrap-summary")).toContainText(/0\.4/);
+      await expect(page.getByTestId("gen-wrap-summary")).toContainText(/low vs typical/);
+      await expect(page.getByTestId("gen-wrap-summary")).toContainText(/Filter and indoor coil airflow/);
+      await expect(page.getByText("Want to snap the nameplate before you go?")).toBeVisible();
+      await expect(page.getByText("Equipment not captured")).toHaveCount(0);
+      await expect(page.getByText("Logged.")).toHaveCount(0);
+      await page.getByTestId("undo-receipt").click();
+      await expect(page.getByTestId("action-receipt")).toHaveCount(0);
       if (testInfo.project.name === "chromium") await page.screenshot({ path: `${shots}/wrapup_${theme}.png` });
       expect(errors, errors.join("\n")).toEqual([]);
     });

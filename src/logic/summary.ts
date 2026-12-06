@@ -1,5 +1,5 @@
 import type { Job, JobSummary, PartDisposition } from "../model/types";
-import { equipmentLabel, measurementSummary } from "./format";
+import { equipmentLabel, formatValue, measurementSummary } from "./format";
 
 const SEVERITY_ORDER = { fault: 0, watch: 1, info: 2 } as const;
 
@@ -87,19 +87,29 @@ function recommendations(job: Job): string[] {
 
 export function buildCustomerNotes(job: Job): string {
   const kind = job.equipment ? equipmentLabel(job.equipment.equipmentType) : "system";
-  const name = job.equipment?.brand ? `The ${job.equipment.brand} ${kind}` : job.equipment ? `The ${kind}` : "The system";
-  const text = corpus(job);
+  const name = job.equipment?.brand
+    ? `The ${job.equipment.brand} ${kind}`
+    : /furnace/i.test(job.problem)
+      ? "The furnace"
+      : job.equipment
+        ? `The ${kind}`
+        : "The system";
+  const text = `${corpus(job)} ${job.problem}`.toLowerCase();
   const sentences: string[] = [];
   const cleanedSensor = job.parts.some(
     (part) => /flame sensor/i.test(part.name) && (part.disposition === "cleaned" || part.disposition === "replaced"),
   );
 
-  if (/no heat|drops out|quits/.test(text)) {
+  if (/no heat|drops out|quits|burners quit/.test(text)) {
     sentences.push(`${name} was starting, then the burners were shutting off.`);
   }
   if (cleanedSensor) sentences.push("The flame sensor was coated. We cleaned it and put it back.");
-  const recovered = job.measurements.some((item) => item.kind === "flame_current" && item.value >= 1);
+  const latestFlame = [...job.measurements].reverse().find((item) => item.kind === "flame_current");
+  const recovered = Boolean(latestFlame && latestFlame.value >= 1);
   if (cleanedSensor && recovered) sentences.push("After that, the flame signal looked healthy and the burners stayed on.");
+  else if (latestFlame && latestFlame.value < 1) {
+    sentences.push(`Flame sensor read ${formatValue(latestFlame.value)} µA, which is low compared with a typical 2 to 6 µA.`);
+  }
 
   const rise = job.measurements.find((item) => item.kind === "temperature_rise");
   if (rise && /in range|within the nameplate/.test(text)) {
@@ -119,6 +129,7 @@ export function buildCustomerNotes(job: Job): string {
     const work = workLines(job);
     if (work.length) sentences.push(`Work today: ${work.join(". ")}.`);
     else if (job.findings.length) sentences.push(`${job.findings.map((finding) => finding.text).join(". ")}.`);
+    else if (job.problem.trim()) sentences.push(job.problem.trim());
     else sentences.push("Visit notes were captured. Add customer-facing wording before you invoice.");
   }
   return sentences.join(" ");

@@ -36,4 +36,7 @@ test("composer dock stays a capped height in standalone", async ({ page }, testI
   const after = await page.getByTestId("composer-dock").boundingBox();
   expect(before && after && Math.abs(after.height - before.height) < 2).toBeTruthy();
   expect(after && after.height <= 160).toBeTruthy();
+  const viewport = page.viewportSize();
+  expect(before && viewport && Math.abs(before.y + before.height - viewport.height) <= 2).toBeTruthy();
+  expect(after && viewport && Math.abs(after.y + after.height - viewport.height) <= 2).toBeTruthy();
 });

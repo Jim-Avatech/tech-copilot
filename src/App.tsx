@@ -194,7 +194,7 @@ function Shell() {
 
   return (
     <TooltipProvider>
-      <div className="mx-auto flex h-full max-h-dvh max-w-6xl overflow-hidden bg-background text-foreground lg:max-w-none">
+      <div className="mx-auto flex h-dvh max-h-dvh min-h-0 w-full max-w-6xl flex-1 overflow-hidden bg-background text-foreground lg:max-w-none">
         <aside data-testid="sidebar" className="hidden w-60 shrink-0 flex-col border-r bg-sidebar p-4 lg:flex">
           <p className="px-2 text-sm font-semibold tracking-tight">Tech Copilot</p>
           <p className="px-2 pb-4 text-xs text-muted-foreground">Field book</p>
@@ -206,7 +206,7 @@ function Shell() {
             ))}
           </nav>
         </aside>
-        <div className="flex h-full min-w-0 flex-1 flex-col pt-[var(--safe-top)]">
+        <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col pt-[var(--safe-top)]">
           <div className={`flex items-center gap-2 border-b px-3 py-2 lg:px-6 ${keyboard ? "hidden" : ""}`}>
             <Button type="button" variant="outline" size="icon" className="size-11 lg:hidden" data-testid="menu" aria-label="Menu" onClick={() => setMenu(true)}>
               <Menu />
@@ -218,7 +218,7 @@ function Shell() {
               {theme === "dark" ? <Moon /> : <Sun />}
             </Button>
           </div>
-          <div ref={scroller} className={`min-h-0 flex-1 ${route.name === "agent" || route.name === "job" || route.name === "ask-account" ? "flex flex-col overflow-hidden" : "overflow-y-auto px-4 py-4"}`}>
+          <div ref={scroller} className={`min-h-0 flex-1 ${route.name === "agent" || route.name === "job" || route.name === "ask-account" ? "flex h-full flex-col overflow-hidden" : "overflow-y-auto px-4 py-4"}`}>
             {ready || route.name === "settings" ? body : <p className="text-sm text-muted-foreground">Opening the book…</p>}
           </div>
         </div>

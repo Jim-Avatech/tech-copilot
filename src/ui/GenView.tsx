@@ -30,7 +30,7 @@ export function GenView({ spec, onEvent }: { spec: UiSpec; onEvent: (message: st
           {spec.items.map((item) => (
             <li key={item.id}>
               <button type="button" className="flex min-h-11 w-full items-center gap-3 text-left text-sm" aria-pressed={Boolean(checked[item.id])} onClick={() => { const next = !checked[item.id]; setChecked((prev) => ({ ...prev, [item.id]: next })); onEvent(`${next ? "Checked" : "Unchecked"}: ${item.label}`); }}>
-                <span className={`grid size-5 place-items-center rounded border ${checked[item.id] ? "bg-primary text-primary-foreground" : "bg-background"}`}>{checked[item.id] ? "✓" : ""}</span>
+                <span className={`grid size-5 shrink-0 place-items-center rounded-[4px] border-2 ${checked[item.id] ? "border-primary bg-primary text-primary-foreground" : "border-foreground/70 bg-background text-foreground"}`}>{checked[item.id] ? "✓" : ""}</span>
                 {item.label}
               </button>
             </li>
@@ -72,7 +72,7 @@ export function GenView({ spec, onEvent }: { spec: UiSpec; onEvent: (message: st
   }
   if (spec.type === "record") {
     return (
-      <Card className="gap-2 p-4" data-testid="record-card">
+      <Card className="gap-2 p-4" data-testid={spec.id.startsWith("rec-") ? "record-card" : `gen-${spec.id}`}>
         <p className="font-medium">{spec.title}</p>
         <dl className="space-y-2">
           {spec.lines.map((line) => (
