@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Mic } from "lucide-react";
-import { formatVisit, localDate } from "../crm/dates";
+import { formatTime, formatVisit, localDate } from "../crm/dates";
 import { formatAddress } from "../crm/labels";
 import { isUndone } from "../crm/events";
 import { inferJob, type GeoPoint } from "../logic/context";
@@ -91,7 +91,7 @@ export function AgentScreen() {
           options: open.slice(0, 4).map((item) => {
             const related = db.jobs.find((job) => job.id === item.jobId);
             const account = db.accounts.find((entry) => entry.id === related?.accountId);
-            return { id: `go:${item.id}`, label: `${account?.name ?? "Job"} · ${item.windowStart}` };
+            return { id: `go:${item.id}`, label: `${account?.name ?? "Job"} · ${formatTime(item.windowStart)}` };
           }),
         },
       });
@@ -142,18 +142,21 @@ export function AgentScreen() {
 
   const say = (from: "agent" | "user", text: string) => setItems((prev) => [...prev, { id: nid(), type: "text", from, text }]);
   const show = (spec: UiSpec) => setItems((prev) => [...prev, { id: nid(), type: "spec", spec }]);
+  const retire = (spec?: UiSpec) => {
+    if (!spec || (spec.type !== "choices" && spec.type !== "confirm")) return;
+    setItems((prev) => prev.filter((item) => !(item.type === "spec" && item.spec.id === spec.id)));
+  };
 
   const onSite = (jobId: string) => {
     setForced(jobId);
-    const account = db.accounts.find((item) => item.id === db.jobs.find((job) => job.id === jobId)?.accountId);
-    const property = db.properties.find((item) => item.id === db.jobs.find((job) => job.id === jobId)?.propertyId);
-    say("agent", `On site: ${account?.name ?? "this job"}${property ? `, ${formatAddress(property.address)}` : ""}. Call out readings as you take them. I'll write them down.`);
+    setItems((prev) => prev.filter((item) => !(item.type === "text" && item.text.startsWith("I've got that visit open"))));
+    say("agent", "Call out readings as you take them. I'll write them down.");
   };
 
-  const act = async (token: string) => {
+  const act = async (token: string, source?: UiSpec) => {
+    retire(source);
     if (token.startsWith("go:")) {
       const id = token.slice(3);
-      setItems((prev) => prev.filter((item) => !(item.type === "spec" && item.spec.id === "briefing")));
       startAppointment(id);
       const appointment = db.appointments.find((item) => item.id === id);
       say("agent", "I've got that visit open. Tell me when you're there.");
@@ -269,7 +272,7 @@ export function AgentScreen() {
       ) : null}
       <div ref={threadRef} className="relative min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3" data-testid="transcript">
         {items.map((item) => {
-          if (item.type === "spec") return <div key={item.id} data-thread-item><GenView spec={item.spec} onEvent={(message) => void act(message)} /></div>;
+          if (item.type === "spec") return <div key={item.id} data-thread-item><GenView spec={item.spec} onEvent={(message) => void act(message, item.spec)} /></div>;
           if (item.type === "receipt") {
             return (
               <div key={item.id} data-thread-item className="flex items-center justify-between gap-3 rounded-xl border bg-card px-3 py-2" data-testid="action-receipt">

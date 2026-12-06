@@ -19,6 +19,12 @@ function clock(value: string): { text: string; meridiem: "AM" | "PM" } {
   return { text: `${hour12}:${min}`, meridiem };
 }
 
+/** 13:00 → 1:00 PM */
+export function formatTime(value: string): string {
+  const { text, meridiem } = clock(value);
+  return `${text} ${meridiem}`;
+}
+
 /** Compact window. Shared meridiem is written once: 8:00–10:00 AM. */
 export function formatSpan(start: string, end: string): string {
   const open = clock(start);

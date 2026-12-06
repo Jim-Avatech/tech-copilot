@@ -162,7 +162,7 @@ export function formatSummaryText(job: Job): string {
   const started = new Date(job.startedAt);
   const when = Number.isNaN(started.getTime())
     ? ""
-    : started.toLocaleString([], { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+    : started.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
   const type = job.type.charAt(0).toUpperCase() + job.type.slice(1);
   const lines = [
     "Tech Copilot job summary",

@@ -79,7 +79,7 @@ export function formatWhen(iso: string, now = new Date()): string {
   if (Number.isNaN(date.getTime())) return "";
   const sameDay = date.toDateString() === now.toDateString();
   if (sameDay) {
-    return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
   }
   return date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
@@ -87,7 +87,7 @@ export function formatWhen(iso: string, now = new Date()): string {
 export function formatClock(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
 }
 
 export function jobTypeLabel(type: "diagnostic" | "maintenance" | "install" | "other"): string {

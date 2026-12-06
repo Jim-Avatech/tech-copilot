@@ -51,7 +51,7 @@ export function ActivityList({ events, testId }: { events: DomainEvent[]; testId
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm leading-snug">{event.summary}</span>
                   <span className="mt-1 block text-xs text-muted-foreground">
-                    {new Date(event.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                    {new Date(event.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true })}
                   </span>
                 </span>
               </button>

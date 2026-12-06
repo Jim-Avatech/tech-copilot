@@ -70,11 +70,17 @@ test.describe("agent morning", () => {
       await boot(page, theme);
       const axe = await new AxeBuilder({ page }).analyze();
       expect(axe.violations.filter((item) => item.id === "color-contrast")).toEqual([]);
+      await expect(page.getByRole("button", { name: "Elena Vasquez · 8:00 AM" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Marcus Hale · 10:30 AM" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Priya Shah · 1:00 PM" })).toBeVisible();
       if (testInfo.project.name === "chromium") await page.screenshot({ path: `${shots}/briefing_${theme}.png` });
 
       await page.getByTestId("choice-go:seed-appt-vasquez").click();
       await expect(page.getByTestId("gen-briefing")).toHaveCount(0);
       await page.getByTestId("choice-arrive:seed-job-vasquez").click();
+      await expect(page.getByTestId("gen-arrive")).toHaveCount(0);
+      await expect(page.getByText("I've got that visit open")).toHaveCount(0);
+      await expect(page.getByText("Call out readings as you take them.")).toBeVisible();
       await expect(page.getByTestId("context-label")).toHaveText("On site · Elena Vasquez · 418 Maple Ave");
       await expect(page.getByTestId("context-label")).not.toContainText(/Gate code|water heater/);
       await page.getByTestId("composer").fill("Flame sensor reading is 0.4 microamps");
@@ -102,6 +108,8 @@ test.describe("agent morning", () => {
       await page.getByTestId("composer").fill("wrap up");
       await page.getByTestId("composer-send").click();
       await page.getByTestId("confirm-wrap").click();
+      await expect(page.getByTestId("gen-wrap")).toHaveCount(0);
+      await expect(page.getByText("Wrap up and write the summary?")).toHaveCount(0);
       await expect(page.getByTestId("gen-wrap-summary")).toContainText(/burners/);
       await expect(page.getByTestId("gen-wrap-summary")).toContainText(/0\.4/);
       await expect(page.getByTestId("gen-wrap-summary")).toContainText(/low vs typical/);
